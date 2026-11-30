@@ -198,6 +198,7 @@ const Harvest = () => {
         primaryAction={{label:'Registrar cosecha',icon:<PlusOutlined/>,onClick:()=>openDrawer(),hidden:!canCreate}}
         secondaryActions={[{key:'historical',label:'Registrar cosecha histórica',onClick:()=>openDrawer(null,'historical'),hidden:!canCreate},
           {key:'cost',label:'Registrar gasto',onClick:()=>setCostDrawer({open:true,preset:null}),hidden:!canEditCosts}]}/>
+      <div className="gs-harvest-toolbar">
       <div className="gs-harvest-viewbar">
         <Tabs className="gs-harvest-tabs" activeKey={tab} onChange={changeTab} items={[{ key: "records", label: "Registros" }, { key: "results", label: "Resultados por lote" }]} />
         <div className="gs-harvest-viewtools">
@@ -206,6 +207,7 @@ const Harvest = () => {
         </div>
       </div>
       <HarvestFilters tab={tab} filters={filters} onChange={changeFilter} onClear={clearFilters} options={options} canDisabled={canDisabled} activeFilters={activeFilters} />
+      </div>
       {tab === "records"
         ? <HarvestTable refreshKey={refreshKey} onEdit={openDrawer} lots={lots} filters={filters} keyFilter={keyFilter} onClearKeyFilter={() => setKeyFilter(null)}
             onBack={keyFilter ? backToResults : undefined} page={recordsPage} onPage={setRecordsPage} unit={unit} chartsOpen={chartsOpen} onSurfaces={addSurfaces} />

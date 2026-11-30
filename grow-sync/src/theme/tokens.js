@@ -8,7 +8,7 @@ export const tokens = {
   space: [4, 8, 12, 16, 20, 24, 32, 40, 48],
   radius: { control: 8, card: 12 },
   shadow: '0 8px 28px rgba(29, 42, 62, 0.12)',
-  sidebar: { expanded: 240, collapsed: 80 },
+  sidebar: { expanded: 240, collapsed: 72 },
 };
 
 // Both Ant Design and the small shell CSS layer consume this single source.

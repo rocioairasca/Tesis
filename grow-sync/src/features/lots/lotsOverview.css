@@ -11,14 +11,15 @@
 .gs-lots-overview .gs-ui-inline-filters .ant-select { min-width:148px; }
 .gs-lots-view-heading { display:flex; justify-content:space-between; gap:12px; align-items:center; margin-top:12px; }
 .gs-lots-secondary { color:var(--gs-text-secondary); font-size:13px; line-height:1.6; }
-.gs-lots-summary { display:flex; flex-wrap:wrap; gap:8px 24px; padding:0 4px; color:var(--gs-text-secondary); font-size:13px; }
+.gs-lots-summary { display:flex; flex-wrap:wrap; gap:4px 24px; padding:0 4px; color:var(--gs-text-secondary); font-size:13px; font-variant-numeric:tabular-nums; }
 .gs-lots-summary strong { font-weight:600; color:var(--gs-text-primary); }
-.gs-lots-spatial { display:grid; grid-template-columns:minmax(180px,1fr) minmax(0,2.6fr) minmax(200px,1fr); gap:12px; align-items:start; --lots-map-height:clamp(380px,calc(100dvh - 340px),620px); }
+.gs-lots-spatial { display:grid; grid-template-columns:minmax(200px,250px) minmax(0,1fr) minmax(240px,310px); gap:12px; align-items:start; --lots-map-height:clamp(380px,calc(100dvh - 340px),620px); }
 .gs-lots-tree { min-width:0; max-height:var(--lots-map-height); overflow:auto; padding:16px 8px; box-sizing:border-box; background:var(--gs-surface); border:1px solid var(--gs-border); border-radius:12px; }
-.gs-lots-tree h2 { margin:0 8px 12px; font-size:15px; }
+.gs-lots-tree h2 { margin:0 8px 8px; font-size:13px; font-weight:600; color:var(--gs-text-secondary); }
 .gs-lots-tree .ant-tree { background:transparent; }
 .gs-lots-tree .ant-tree-node-content-wrapper { min-height:44px; white-space:normal; border-radius:8px; }
-.gs-lots-tree .ant-tree-node-content-wrapper.ant-tree-node-selected { background:var(--gs-surface-selected); color:var(--gs-brand-navigation); box-shadow:inset 3px 0 var(--gs-brand-accent); }
+.gs-lots-tree .ant-tree-node-content-wrapper.ant-tree-node-selected { background:color-mix(in srgb,var(--gs-brand-navigation) 10%,var(--gs-surface)); color:var(--gs-brand-navigation); font-weight:600; }
+.gs-lots-tree .ant-tree-node-content-wrapper:hover { background:var(--gs-surface-subtle); }
 .gs-lots-tree .ant-tree-switcher { min-height:44px; display:flex; align-items:center; justify-content:center; }
 .gs-lots-tree .ant-tree-treenode { padding-bottom:4px; }
 .gs-lots-tree-node { display:flex; flex-direction:column; gap:2px; padding:6px 0; overflow-wrap:anywhere; }
@@ -84,3 +85,9 @@
   .gs-lots-overview .ant-segmented-item-label { min-height:44px; display:flex; align-items:center; }
 }
 
+
+/* Visual system pass: same structure (tree | map | context), the map gets the width; panels share the quiet card language. */
+.gs-lots-context-content h2 { font-size:18px; margin:12px 0 4px; }
+.gs-lots-area { font-size:22px; font-variant-numeric:tabular-nums; }
+.gs-lots-context-facts > div { border-bottom-color:var(--gs-surface-subtle); }
+.gs-lots-toolbar { border-radius:12px; }

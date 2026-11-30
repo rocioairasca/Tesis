@@ -228,5 +228,29 @@ router.post('/invite',
   inviteUser
 );
 
+// ----------------------------------------------------------------------------
+/** Listar invitaciones de la empresa
+ * GET /api/users/invitations?status=pendiente|usada|vencida
+ * Requiere users.invite o users.view
+ */
+const listInvitations = require('../controllers/users/listInvitations');
+router.get('/invitations',
+  checkJwt, userData,
+  requireAnyPermission(PERMISSIONS.USERS_INVITE, PERMISSIONS.USERS_VIEW),
+  listInvitations
+);
+
+// ----------------------------------------------------------------------------
+/** Cancelar invitación pendiente
+ * PATCH /api/users/invitations/:id/cancel
+ * Requiere users.invite
+ */
+const cancelInvitation = require('../controllers/users/cancelInvitation');
+router.patch('/invitations/:id/cancel',
+  checkJwt, userData,
+  requirePermission(PERMISSIONS.USERS_INVITE),
+  cancelInvitation
+);
+
 module.exports = router;
 

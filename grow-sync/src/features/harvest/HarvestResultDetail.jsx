@@ -10,10 +10,17 @@ import { blockerText, categoryLabel, completeWarning, costDisclaimer, distributi
   hasKnownCost, pendingEntryNote, provisionalNote, proratedNote, recordsFilterFor, resultKeyParams, resultTitle, revisedBy } from './harvestResults.mjs';
 
 const stripFloor = text => typeof text === 'string' ? text.replace(/^≥\s*/, '') : text;
-const Row = ({ label, children, className }) => <div className={`gs-harvest-detail-row${className ? ' ' + className : ''}`}><dt>{label}</dt><dd>{children}</dd></div>;
+const Row = ({ label, dot, children, className }) => <div className={`gs-harvest-detail-row${className ? ' ' + className : ''}`}><dt>{dot && <i className={`gs-harvest-dot gs-harvest-dot--${dot}`} aria-hidden="true" />}{label}</dt><dd>{children}</dd></div>;
 const usdOrPending = value => value == null ? 'Falta definir' : formatUsd(value);
 // true only when plannings contain at least one line of the given kind that is still pending a valuation
 const pendingKind = (plannings, kind) => Array.isArray(plannings) && plannings.some(p => Array.isArray(p.lines) && p.lines.some(l => l.kind === kind && l.pending));
+// Proportions of the known cost by source. Widths only (presentation); amounts are always shown from the server's exact strings.
+function CostBar({ costs }) {
+  const parts = [['products', costs.products_usd], ['labor', costs.labor_usd], ['other', costs.other_usd]].map(([key, value]) => [key, Number(value) || 0]).filter(([, value]) => value > 0);
+  const total = parts.reduce((sum, [, value]) => sum + value, 0);
+  if (!total) return null;
+  return <div className="gs-harvest-costbar" aria-hidden="true">{parts.map(([key, value]) => <i key={key} className={`gs-harvest-dot--${key}`} style={{ flexGrow: value }} />)}</div>;
+}
 
 // Detail of one "Resultados por lote" row. Desktop: docked, non-modal panel. Mobile: full screen with a back button.
 // Economic sections exist only when the server returned them (cost_access); nothing is hidden client-side.
@@ -91,10 +98,11 @@ function Content({ data, unit, onViewRecords, onRegisterExpense, onChanged }) {
     {/* 4. COSTOS Y RENTABILIDAD */}
     {data.cost_access && costs && <section className="gs-harvest-detail-section" aria-label="Costos y rentabilidad">
       <h3>Costos y rentabilidad</h3>
+      <CostBar costs={costs} />
       <dl>
-        <Row label="Productos">{cv(costs.products_usd, hasPendingProd)}</Row>
-        <Row label="Mano de obra">{cv(costs.labor_usd, hasPendingLabor)}</Row>
-        <Row label="Otros gastos">{cv(costs.other_usd, hasPendingOther)}</Row>
+        <Row label="Productos" dot="products">{cv(costs.products_usd, hasPendingProd)}</Row>
+        <Row label="Mano de obra" dot="labor">{cv(costs.labor_usd, hasPendingLabor)}</Row>
+        <Row label="Otros gastos" dot="other">{cv(costs.other_usd, hasPendingOther)}</Row>
         <Row label="Total registrado" className="gs-harvest-total-row"><strong>{hasKnownCost(costs) ? formatUsd(costs.known_total_usd) : 'Falta definir'}</strong></Row>
       </dl>
       {(costs.pending_lines > 0 || costs.pending_entries > 0) && <p className="gs-harvest-pending-note" role="note">

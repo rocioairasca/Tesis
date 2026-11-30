@@ -9,12 +9,12 @@ export default function HarvestFilters({ tab, filters, onChange, onClear, option
   return <FilterBar
     search={{ value: filters.search, onChange: value => onChange('search', value), placeholder: records ? 'Buscar cosechas…' : 'Buscar lote o cultivo…' }}
     filters={<>
-      <Select className="gs-harvest-campaign" aria-label="Campaña" placeholder={records ? 'Todas las campañas' : 'Seleccioná una campaña'} allowClear={records} showSearch optionFilterProp="label"
-        value={filters.campaign} onChange={value => onChange('campaign', value)} options={options.campaigns} />
-      <Select aria-label="Cultivo" placeholder="Todos los cultivos" allowClear showSearch optionFilterProp="label"
-        value={filters.crop} onChange={value => onChange('crop', value)} options={options.crops} />
-      <Select aria-label="Lote o sublote" placeholder="Lotes y sublotes" allowClear showSearch optionFilterProp="label"
-        value={filters.surface} onChange={value => onChange('surface', value)} options={options.surfaces} />
+      <div className="gs-harvest-field"><span aria-hidden="true">Campaña</span><Select className="gs-harvest-campaign" aria-label="Campaña" placeholder={records ? 'Todas las campañas' : 'Seleccioná una campaña'} allowClear={records} showSearch optionFilterProp="label"
+        value={filters.campaign} onChange={value => onChange('campaign', value)} options={options.campaigns} /></div>
+      <div className="gs-harvest-field"><span aria-hidden="true">Cultivo</span><Select aria-label="Cultivo" placeholder="Todos los cultivos" allowClear showSearch optionFilterProp="label"
+        value={filters.crop} onChange={value => onChange('crop', value)} options={options.crops} /></div>
+      <div className="gs-harvest-field"><span aria-hidden="true">Lote o subdivisión</span><Select aria-label="Lote o sublote" placeholder="Lotes y sublotes" allowClear showSearch optionFilterProp="label"
+        value={filters.surface} onChange={value => onChange('surface', value)} options={options.surfaces} /></div>
     </>}
     moreFilters={records ? <>
       {canDisabled && <label className="gs-harvest-filter-field">Estado<Select aria-label="Estado" value={filters.state} onChange={value => onChange('state', value)}

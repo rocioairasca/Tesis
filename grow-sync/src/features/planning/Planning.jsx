@@ -109,6 +109,7 @@ import PlanningListMobile from "./components/PlanningListMobile";
 import PlanningLocationSection from "./components/PlanningLocationSection";
 import PlanningRecipeFields from "./components/PlanningRecipeFields";
 import PlanningRegistrationType from "./components/PlanningRegistrationType";
+import { StatusBadge } from "../../components/ui";
 import PlanningTable from "./components/PlanningTable";
 
 // Hooks de Planning
@@ -258,7 +259,8 @@ const parseSelectionKey = (key) => {
   if (type === "sub" && lotId && subLotId) return { lot_id: lotId, sub_lot_id: subLotId };
   return null;
 };
-const statusTag = (s) => <Tag color={STATUS_COLORS[s] || "default"}>{statusLabel(s)}</Tag>;
+const STATUS_TONES = { en_progreso: "info", completado: "success", en_demora: "danger" };
+const statusTag = (s) => <StatusBadge tone={STATUS_TONES[s] || "neutral"}>{statusLabel(s)}</StatusBadge>;
 
 const ACTIVITY_OPTIONS = [
   { value: "siembra", label: "Siembra" },
@@ -1831,6 +1833,7 @@ const Planning = () => {
         <div className="gs-planning-filters">
           {canView && <Button icon={<UserOutlined />} type={filters.mine ? 'primary' : 'default'} aria-pressed={filters.mine} onClick={() => handleFilterChange('mine', !filters.mine)}>Mis tareas</Button>}
           <div className="gs-planning-filter" style={{ '--planning-filter-width': '180px' }}>
+            <span className="gs-planning-filter-label" aria-hidden="true">Cultivo</span>
             <Select
               style={{ width: "100%" }}
               placeholder="Todos los cultivos"
@@ -1842,6 +1845,7 @@ const Planning = () => {
             />
           </div>
           <div className="gs-planning-filter" style={{ '--planning-filter-width': '190px' }}>
+            <span className="gs-planning-filter-label" aria-hidden="true">Actividad</span>
             <Select
               style={{ width: "100%" }}
               placeholder="Todas las actividades"
@@ -1852,6 +1856,7 @@ const Planning = () => {
             />
           </div>
           <div className="gs-planning-filter" style={{ '--planning-filter-width': '170px' }}>
+            <span className="gs-planning-filter-label" aria-hidden="true">Estado</span>
             <Select
               style={{ width: "100%" }}
               placeholder="Todos los estados"
@@ -2181,7 +2186,19 @@ const Planning = () => {
         {detailError && <Alert type="warning" showIcon message={detailError} />}
         {viewing && (
           <Space direction="vertical" style={{ width: "100%" }} size="large">
-            <Descriptions column={1} bordered size="small">
+            {getPrimaryStatusAction(viewing) && (
+              <Button
+                type="primary"
+                loading={statusActionLoading === `${getId(viewing)}:${getPrimaryStatusAction(viewing).status}`}
+                disabled={Boolean(statusActionLoading)}
+                onClick={() => updateStatus(viewing, getPrimaryStatusAction(viewing).status)}
+              >
+                {getPrimaryStatusAction(viewing).label}
+              </Button>
+            )}
+
+            <section className="gs-detail-group"><h4>Actividad</h4>
+            <Descriptions column={1} size="small" colon={false}>
               <Descriptions.Item label="Planificación">
                 <strong>{getPlanningDisplayName(viewing, cropIx)}</strong>
                 {viewing.inventory_impact_mode === "HISTORICAL_NO_STOCK" && <p>Histórico · Sin impacto en inventario. Los productos y cantidades son informativos y no modificaron el stock.</p>}
@@ -2196,6 +2213,9 @@ const Planning = () => {
               {viewing.title && !viewing.crop_id && !viewing.crop_name && (
                 <Descriptions.Item label="Título histórico">{viewing.title}</Descriptions.Item>
               )}
+            </Descriptions></section>
+            <section className="gs-detail-group"><h4>Fecha y responsable</h4>
+            <Descriptions column={1} size="small" colon={false}>
               <Descriptions.Item label={durationMode(viewing.start_at,viewing.end_at) === "day" ? "Fecha" : "Período"}>
                 {formatPeriod(viewing)}
               </Descriptions.Item>
@@ -2217,30 +2237,21 @@ const Planning = () => {
               <Descriptions.Item label="Vehículo">
                 {vehIx[viewing.vehicle_id] || "—"}
               </Descriptions.Item>
+            </Descriptions></section>
+            <section className="gs-detail-group"><h4>Alcance</h4>
+            <Descriptions column={1} size="small" colon={false}>
               <Descriptions.Item label="Superficie total">
                 {formatHa(getPlanningArea(viewing))}
               </Descriptions.Item>
               <Descriptions.Item label="Descripción">
                 {viewing.description || "—"}
               </Descriptions.Item>
-            </Descriptions>
+            </Descriptions></section>
 
-            {getPrimaryStatusAction(viewing) && (
-              <Button
-                type="primary"
-                loading={statusActionLoading === `${getId(viewing)}:${getPrimaryStatusAction(viewing).status}`}
-                disabled={Boolean(statusActionLoading)}
-                onClick={() => updateStatus(viewing, getPrimaryStatusAction(viewing).status)}
-              >
-                {getPrimaryStatusAction(viewing).label}
-              </Button>
-            )}
-
-            <div>
-              <h4>Ubicación</h4>
+            <section className="gs-detail-group">
+              <h4>Destino</h4>
               <List
                 size="small"
-                bordered
                 dataSource={viewing.lots || []}
                 renderItem={item => (
                   <List.Item>
@@ -2253,12 +2264,11 @@ const Planning = () => {
               <div style={{ marginTop: 12 }}>
                 <LotMapPreview selections={viewing.lots || []} allLots={lots} />
               </div>
-            </div>
-            <div>
-              <h4>Productos</h4>
+            </section>
+            <section className="gs-detail-group">
+              <h4>Insumos</h4>
               <List
                 size="small"
-                bordered
                 dataSource={viewing.products || []}
                 renderItem={(product) => {
                   const details = product.dose_amount!=null ? doseLabel(product.dose_amount,product.dose_unit)+' · Total: '+totalLabel(product.amount,product.unit) : quantityLabel(product.amount,product.unit);
@@ -2271,7 +2281,7 @@ const Planning = () => {
                 }}
                 locale={{ emptyText: "Sin productos asignados" }}
               />
-            </div>
+            </section>
             {isDetailOpen && <PlanningCostEstimate planning={viewing} user={currentUser}/>}
             {isDetailOpen && <PlanningActualCost planning={viewing} user={currentUser}/>}
           </Space>

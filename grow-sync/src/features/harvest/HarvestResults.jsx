@@ -57,15 +57,15 @@ export default function HarvestResults({ filters, page, onPage, expanded, onExpa
     aria-label={`Ver los ${row.records_count} registros de cosecha de ${row.lot.name}${row.sub_lot ? ' ' + row.sub_lot.name : ''}`} onClick={() => onViewRecords(recordsFilterFor(row))}>
     {formatNumber(row.records_count, 0)}</Button>;
   const columns = [
-    { title: 'Lote', key: 'lot', render: (_, row) => <span className="gs-harvest-lot"><Button type="link" size="small" className="gs-harvest-open" onClick={() => open(row)} aria-label={`Ver detalle de ${row.lot.name}${row.sub_lot ? ' ' + row.sub_lot.name : ''}`}>
-      <strong title={row.sub_lot ? row.sub_lot.name : row.lot.name}>{title(row)}</strong></Button><Prorated row={row} /><small className="gs-harvest-lot-surface">{formatArea(row.surface_ha)}</small></span> },
-    { title: 'Cultivo', key: 'crop', width: 110, render: (_, row) => row.crop.name || '—' },
-    { title: 'Superficie', key: 'surface', width: 100, align: 'right', render: (_, row) => formatArea(row.surface_ha) },
-    { title: 'Producción', key: 'production', width: 130, align: 'right', render: (_, row) => formatProductionUnit(row.production_kg, unit) },
-    ...(costAccess ? [] : [{ title: 'Sup. cosechada', key: 'harvested', width: 130, align: 'right', render: (_, row) => formatArea(row.harvested_area_ha) }]),
-    { title: 'Rendimiento', key: 'yield', width: 130, align: 'right', render: (_, row) => formatYield(row.yield_kg_ha, unit) },
-    { title: 'Registros', key: 'records', width: 80, align: 'right', render: (_, row) => recordsButton(row) },
-    { title: 'Cosecha', key: 'status', width: 110, render: (_, row) => <StatusCell row={row} /> },
+    { title: 'Lote', key: 'lot', ...(costAccess ? { width: 210, fixed: 'left' } : {}), render: (_, row) => <span className="gs-harvest-lot"><Button type="link" size="small" className="gs-harvest-open" onClick={() => open(row)} aria-label={`Ver detalle de ${row.lot.name}${row.sub_lot ? ' ' + row.sub_lot.name : ''}`}>
+      <strong title={row.sub_lot ? row.sub_lot.name : row.lot.name}>{title(row)}</strong></Button><Prorated row={row} /><small className="gs-harvest-lot-surface">{formatArea(row.surface_ha)}{costAccess ? ` · ${row.crop.name || '—'}` : ''}</small></span> },
+    // With economic access, crop and surface sit under the lot name (secondary line): the table keeps room for production and cost columns.
+    ...(costAccess ? [] : [{ title: 'Cultivo', key: 'crop', width: 90, render: (_, row) => row.crop.name || '—' }, { title: 'Superficie', key: 'surface', width: 85, align: 'right', render: (_, row) => formatArea(row.surface_ha) }]),
+    { title: 'Producción', key: 'production', width: 110, align: 'right', render: (_, row) => formatProductionUnit(row.production_kg, unit) },
+    ...(costAccess ? [] : [{ title: 'Cosechada', key: 'harvested', width: 100, align: 'right', render: (_, row) => formatArea(row.harvested_area_ha) }]),
+    { title: 'Rendimiento', key: 'yield', width: 110, align: 'right', render: (_, row) => formatYield(row.yield_kg_ha, unit) },
+    { title: 'Reg.', key: 'records', width: 60, align: 'right', render: (_, row) => recordsButton(row) },
+    { title: 'Cosecha', key: 'status', width: 90, render: (_, row) => <StatusCell row={row} /> },
     ...(costAccess ? [
       { title: 'Estado', key: 'cost_status', width: 110, className: 'gs-harvest-col-econ-first', onHeaderCell: () => ({ className: 'gs-harvest-col-econ-first' }), render: (_, row) => <CostStatus row={row} /> },
       { title: 'Registrado', key: 'cost', width: 140, align: 'right', render: (_, row) => {
@@ -93,9 +93,9 @@ export default function HarvestResults({ filters, page, onPage, expanded, onExpa
       <div className="gs-harvest-table" aria-busy={loading}>
         {!rows.length ? <EmptyState title="No hay resultados para esta selección" description="Probá otra campaña o cultivo." />
           : !mobile ? <><Table className="gs-harvest-results-table" columns={columns.map(c => ({ ...c, ellipsis: true }))} dataSource={treeRows(rows)} rowKey="key" size="middle" tableLayout="fixed" pagination={false}
-            scroll={costAccess ? { x: 1320 } : undefined} rowClassName={row => sameResult(row, selected) ? 'gs-harvest-row--selected' : ''}
+            scroll={costAccess ? { x: 1280 } : undefined} rowClassName={row => sameResult(row, selected) ? 'gs-harvest-row--selected' : ''}
             expandable={{ expandedRowKeys: expanded, onExpandedRowsChange: keys => onExpanded([...keys]), indentSize: 16 }} />
-            <Pagination className="gs-ui-pagination" current={data.pagination.page} pageSize={PAGE_SIZE} total={data.pagination.total} showSizeChanger={false} onChange={onPage} showTotal={total => `${total} resultados`} /></>
+            <Pagination className="gs-ui-pagination" current={data.pagination.page} pageSize={PAGE_SIZE} total={data.pagination.total} showSizeChanger={false} onChange={onPage} /></>
           : <ul className="gs-ui-records gs-harvest-result-cards">{rows.map(row => {
             const isOpen = expanded.includes(row.key);
             const card = (item, child) => <li key={item.key} className={child ? 'gs-harvest-result-child' : undefined}>

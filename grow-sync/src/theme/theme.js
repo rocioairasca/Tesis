@@ -15,8 +15,8 @@ export const appTheme = {
   components: {
     Layout:{bodyBg:t.background,headerBg:t.surface,siderBg:t.brand.navigation,triggerBg:t.brand.navigation},
     Menu:{darkItemBg:t.brand.navigation,darkSubMenuItemBg:t.brand.navigation,darkItemColor:'#E0E6F1',
-      darkItemSelectedBg:t.brand.accent,darkItemSelectedColor:t.brand.navigation,
-      darkItemHoverBg:'#2B3B77',darkItemHoverColor:'#FFFFFF',itemHeight:44,itemBorderRadius:8},
+      darkItemSelectedBg:'#2F4182',darkItemSelectedColor:'#FFFFFF',darkGroupTitleColor:'#A9B6DC',
+      darkItemHoverBg:'#26366F',darkItemHoverColor:'#FFFFFF',itemHeight:42,itemBorderRadius:8,groupTitleFontSize:11},
     Button:{primaryShadow:'none',defaultShadow:'none',fontWeight:500},
     Card:{borderRadiusLG:t.radius.card,headerFontSize:t.type.card},
     Form:{labelFontSize:t.type.label},

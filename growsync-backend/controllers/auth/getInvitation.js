@@ -19,6 +19,7 @@ module.exports = async function getInvitation(req, res) {
             .select('email, role, company_id, expires_at, companies(name)')
             .eq('token', token)
             .eq('used', false)
+            .is('cancelled_at', null)
             .gt('expires_at', new Date().toISOString())
             .single();
 

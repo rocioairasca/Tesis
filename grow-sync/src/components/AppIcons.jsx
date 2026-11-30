@@ -35,6 +35,7 @@ import { SignOutIcon as PhSignOut } from '@phosphor-icons/react/dist/csr/SignOut
 import { TruckIcon as PhTruck } from '@phosphor-icons/react/dist/csr/Truck';
 import { CarIcon as PhCar } from '@phosphor-icons/react/dist/csr/Car';
 import { CubeIcon as PhCube } from '@phosphor-icons/react/dist/csr/Cube';
+import { ArrowRightIcon as PhArrowRight } from '@phosphor-icons/react/dist/csr/ArrowRight';
 import { WarningIcon as PhWarning } from '@phosphor-icons/react/dist/csr/Warning';
 import { ClockCountdownIcon as PhClockCountdown } from '@phosphor-icons/react/dist/csr/ClockCountdown';
 import { XCircleIcon as PhXCircle } from '@phosphor-icons/react/dist/csr/XCircle';
@@ -175,6 +176,6 @@ export const AppIcons = {
   temperature:phosphor(PhThermometer), tornado:phosphor(PhTornado), warning:phosphor(PhWarning), alert:phosphor(PhWarningCircle),
   crop:phosphor(PhPlant), spray:phosphor(PhFlask), maintenance:phosphor(PhWrench), more:phosphor(PhDotsThree,20), divisions:phosphor(PhStack), area:phosphor(PhRuler),
   clock:phosphor(PhClock,16), person:phosphor(PhUser,16), usage:phosphor(PhClipboardText,20), collapse:phosphor(PhCaretLeft,20), logout:phosphor(PhSignOut),
-  truck:phosphor(PhTruck), car:phosphor(PhCar), cube:phosphor(PhCube), expiring:phosphor(PhClockCountdown), unavailable:phosphor(PhXCircle), irrigation:phosphor(PhWaves),
+  truck:phosphor(PhTruck), car:phosphor(PhCar), cube:phosphor(PhCube), expiring:phosphor(PhClockCountdown), unavailable:phosphor(PhXCircle), irrigation:phosphor(PhWaves), arrow:phosphor(PhArrowRight,14),
 };
 export const activityIcons = { siembra:AppIcons.crop, fumigacion:AppIcons.spray, fertilizacion:AppIcons.spray, riego:AppIcons.irrigation, cosecha:AppIcons.vehicle, mantenimiento:AppIcons.maintenance, otro:AppIcons.more };

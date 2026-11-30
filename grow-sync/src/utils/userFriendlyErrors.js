@@ -4,6 +4,10 @@ const DEFAULT_ERROR_MESSAGE = "No se pudo completar la operación. Intentá nuev
 const NETWORK_ERROR_MESSAGE = "No pudimos conectarnos con GrowSync. Verificá tu conexión e intentá nuevamente.";
 
 const KNOWN_BUSINESS_MESSAGES = [
+  // Auth0 password policy errors (raw code or english description must never reach the user)
+  [/PasswordStrengthError|PasswordTooWeak|password.*too.*weak|password.*is.*weak/i, "La contraseña es demasiado débil. Usá al menos 8 caracteres combinando mayúsculas, minúsculas, números y símbolos."],
+  [/PasswordHistoryError|contraseña.*ya fue usada/i, "Esta contraseña ya fue usada. Elegí una diferente."],
+  [/PasswordNoUserInfoError|contraseña.*contener datos/i, "La contraseña no puede contener datos del usuario."],
   [/conflicto de fechas en lotes/i, "Ya existe una planificación para ese lote o sublote en el mismo período."],
   [/vehículo ya asignado/i, "El vehículo ya está asignado en ese período."],
   [/fecha seleccionada no corresponde/i, "La fecha seleccionada no corresponde a la campaña elegida."],

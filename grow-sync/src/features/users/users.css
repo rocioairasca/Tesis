@@ -1,0 +1,323 @@
+/* ── Separación superior del bloque de título ──────────────────── */
+.gs-users { padding-top: var(--gs-space-24); }
+.gs-users .gs-ui-page-header { margin-bottom: var(--gs-space-24); }
+
+/* ── Resumen compacto ──────────────────────────────────────────── */
+.gs-users-summary {
+  display: flex;
+  background: var(--gs-surface);
+  border: 1px solid var(--gs-border);
+  border-radius: 12px;
+  margin-bottom: var(--gs-space-16);
+  overflow: hidden;
+}
+.gs-users-summary-item {
+  flex: 1;
+  padding: 14px var(--gs-space-20);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.gs-users-summary-item + .gs-users-summary-item {
+  border-left: 1px solid var(--gs-border);
+}
+.gs-users-summary-value {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.gs-users-summary-label {
+  font-size: 12px;
+  color: var(--gs-text-secondary);
+  font-weight: 500;
+}
+
+/* ── Frame: contiene tab bar + contenido ───────────────────────── */
+.gs-users-frame {
+  border: 1px solid var(--gs-border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--gs-surface);
+}
+
+/* ── Tab bar: tabs izquierda, filtros derecha ──────────────────── */
+.gs-users-tabbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gs-space-16);
+  padding-right: var(--gs-space-16);
+  border-bottom: 1px solid var(--gs-border);
+  background: var(--gs-surface);
+  flex-wrap: nowrap;
+}
+
+.gs-users-tabs {
+  display: flex;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+.gs-users-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px var(--gs-space-16);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--gs-text-secondary);
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  cursor: pointer;
+  transition: color .12s, border-color .12s;
+  white-space: nowrap;
+  font-family: inherit;
+  line-height: 1.5;
+}
+.gs-users-tab:hover { color: var(--gs-text-primary); }
+.gs-users-tab.active {
+  color: var(--gs-brand-navigation);
+  border-bottom-color: var(--gs-brand-navigation);
+  font-weight: 600;
+}
+
+.gs-users-filters {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  padding: 8px 0;
+}
+
+/* ── Layout table + panel (dentro del frame, sin borde propio) ─── */
+.gs-users-layout {
+  display: flex;
+  min-width: 0;
+}
+.gs-users-table-wrap { flex: 1; min-width: 0; overflow-x: auto; }
+
+/* ── Columna Usuario en tabla ──────────────────────────────────── */
+.gs-users-cell-user {
+  display: flex;
+  align-items: center;
+  gap: var(--gs-space-12);
+  min-width: 180px;
+}
+.gs-users-cell-info { min-width: 0; }
+.gs-users-cell-name {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.4;
+}
+.gs-users-cell-email {
+  font-size: 12px;
+  color: var(--gs-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Avatar coloreado con tono navy */
+.gs-users-avatar.ant-avatar {
+  background: color-mix(in srgb, var(--gs-brand-navigation) 12%, var(--gs-surface));
+  color: var(--gs-brand-navigation);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  flex-shrink: 0;
+}
+.gs-users-avatar--off.ant-avatar {
+  background: color-mix(in srgb, var(--gs-text-disabled) 12%, var(--gs-surface));
+  color: var(--gs-text-disabled);
+}
+
+/* Chip de permisos en tabla */
+.gs-users-perm-chip {
+  font-size: 12px;
+  color: var(--gs-text-secondary);
+  font-weight: 400;
+}
+.gs-users-perm-chip--custom { color: var(--gs-info); font-weight: 500; }
+.gs-users-perm-chip--all { color: var(--gs-brand-navigation); font-weight: 500; }
+
+/* Row pointer + affordance */
+.gs-users-layout .ant-table-tbody > tr { cursor: pointer; }
+.gs-users-aff { display: flex; align-items: center; justify-content: flex-end; color: var(--gs-text-disabled); }
+.gs-users-layout .ant-table-tbody > tr:hover .gs-users-aff { color: var(--gs-text-secondary); }
+
+/* ── Panel lateral de detalle ──────────────────────────────────── */
+.gs-users-panel {
+  width: 360px;
+  flex-shrink: 0;
+  border-left: 1px solid var(--gs-border);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+@media (max-width: 1099px) { .gs-users-panel { display: none; } }
+
+.gs-users-panel-hd {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--gs-space-12);
+  padding: var(--gs-space-20);
+  border-bottom: 1px solid var(--gs-border);
+  flex-shrink: 0;
+}
+.gs-users-panel-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--gs-space-12);
+  min-width: 0;
+  flex: 1;
+}
+.gs-users-panel-avatar.ant-avatar {
+  width: 44px; height: 44px; line-height: 44px;
+  font-size: 15px; font-weight: 700; flex-shrink: 0;
+  background: color-mix(in srgb, var(--gs-brand-navigation) 12%, var(--gs-surface));
+  color: var(--gs-brand-navigation);
+}
+.gs-users-panel-avatar--off.ant-avatar {
+  background: color-mix(in srgb, var(--gs-text-disabled) 12%, var(--gs-surface));
+  color: var(--gs-text-disabled);
+}
+.gs-users-panel-name {
+  font-size: 15px; font-weight: 600;
+  overflow-wrap: anywhere; line-height: 1.35;
+}
+.gs-users-panel-email {
+  font-size: 12px; color: var(--gs-text-secondary); overflow-wrap: anywhere;
+}
+
+.gs-users-panel-sec {
+  padding: var(--gs-space-16) var(--gs-space-20);
+  border-bottom: 1px solid var(--gs-border);
+}
+.gs-users-panel-sec:last-child { border-bottom: 0; }
+.gs-users-panel-sec-title {
+  font-size: 11px; font-weight: 700; letter-spacing: .07em;
+  text-transform: uppercase; color: var(--gs-text-disabled);
+  margin: 0 0 var(--gs-space-12);
+}
+.gs-users-panel-dl { display: flex; flex-direction: column; gap: 2px; }
+.gs-users-panel-row {
+  display: flex; align-items: center;
+  justify-content: space-between;
+  gap: var(--gs-space-12); padding: 5px 0;
+}
+.gs-users-panel-row dt { font-size: 13px; color: var(--gs-text-secondary); flex-shrink: 0; }
+.gs-users-panel-row dd { margin: 0; font-size: 13px; font-weight: 500; text-align: right; }
+
+/* Permisos por módulo en panel */
+.gs-users-perm-mod { padding: 7px 0; border-bottom: 1px solid var(--gs-border); }
+.gs-users-perm-mod:last-child { border-bottom: 0; }
+.gs-users-perm-mod-head {
+  display: flex; align-items: center;
+  justify-content: space-between; gap: var(--gs-space-8); margin-bottom: 5px;
+}
+.gs-users-perm-mod-name { font-size: 13px; font-weight: 500; }
+.gs-users-perm-src { font-size: 11px; color: var(--gs-text-disabled); }
+.gs-users-perm-src--custom { color: var(--gs-info); font-weight: 500; }
+.gs-users-perm-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.gs-users-perm-tag {
+  font-size: 11px; font-weight: 500; padding: 2px 7px;
+  border-radius: 4px; background: var(--gs-surface-subtle); color: var(--gs-text-secondary);
+}
+.gs-users-perm-none { font-size: 12px; color: var(--gs-text-disabled); font-style: italic; }
+
+.gs-users-panel-actions {
+  padding: var(--gs-space-16) var(--gs-space-20);
+  display: flex; flex-direction: column; gap: var(--gs-space-8);
+}
+
+/* ── Tab "Invitaciones" — empty state ──────────────────────────── */
+.gs-users-invites {
+  padding: var(--gs-space-48) var(--gs-space-24);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ── Mobile cards (dentro del frame) ──────────────────────────── */
+.gs-users-cards-wrap {
+  display: none;
+  flex-direction: column;
+  gap: var(--gs-space-8);
+  padding: var(--gs-space-12);
+}
+.gs-users-cards { display: flex; flex-direction: column; gap: var(--gs-space-8); }
+.gs-users-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gs-space-8);
+  background: var(--gs-surface);
+  border: 1px solid var(--gs-border);
+  border-radius: 8px;
+  padding: var(--gs-space-12) var(--gs-space-16);
+  text-align: left;
+  width: 100%;
+  cursor: pointer;
+  transition: background .15s;
+  font: inherit;
+  color: inherit;
+}
+.gs-users-card:hover, .gs-users-card:focus-visible { background: var(--gs-surface-subtle); }
+.gs-users-card-meta {
+  display: flex; align-items: center;
+  gap: var(--gs-space-8); flex-wrap: wrap;
+}
+.gs-users-card-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gs-users-card-email { font-size: 12px; color: var(--gs-text-secondary); }
+
+/* ── Breakpoint 1024px: tabbar y filtros pueden wrappear ───────── */
+@media (max-width: 1024px) {
+  .gs-users-tabbar { flex-wrap: wrap; }
+  .gs-users-filters {
+    flex-shrink: 1;
+    flex-wrap: wrap;
+    padding: 8px var(--gs-space-16) 10px;
+    width: 100%;
+  }
+  .gs-users-filters .ant-input-affix-wrapper { flex: 2 1 180px; }
+  .gs-users-filters .ant-select { flex: 1 1 120px; }
+}
+
+/* ── Responsive ────────────────────────────────────────────────── */
+@media (max-width: 767px) {
+  .gs-users { padding-top: 0; }
+  .gs-users-summary { flex-direction: column; }
+  .gs-users-summary-item + .gs-users-summary-item {
+    border-left: 0;
+    border-top: 1px solid var(--gs-border);
+  }
+  .gs-users-tabbar {
+    flex-direction: column;
+    align-items: stretch;
+    padding-right: 0;
+    gap: 0;
+  }
+  .gs-users-tabs { border-bottom: 1px solid var(--gs-border); }
+  .gs-users-tab { padding: 10px var(--gs-space-12); font-size: 13px; }
+  .gs-users-filters {
+    padding: var(--gs-space-8) var(--gs-space-12);
+    border-top: none;
+    gap: var(--gs-space-8);
+  }
+  .gs-users-filters .ant-input-affix-wrapper,
+  .gs-users-filters .ant-select { flex: 1; min-width: 0; }
+  .gs-users-layout { display: none; }
+  .gs-users-cards-wrap { display: flex; }
+}
+@media (min-width: 768px) {
+  .gs-users-cards-wrap { display: none; }
+}

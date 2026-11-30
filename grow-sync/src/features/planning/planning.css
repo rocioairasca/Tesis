@@ -79,3 +79,31 @@
  .planning-form-product-row>.ant-form-item:first-child { grid-column: 1 / -1; }
  .planning-form-product-actions { justify-content: flex-end; padding: 0; align-items: center; }
 }
+
+/* ---- Visual system pass (same controls, same data): one toolbar, quiet table, grouped detail ---- */
+.gs-planning-filters { align-items: flex-end; padding: 12px 16px; background: var(--gs-surface); border: 1px solid var(--gs-border); border-radius: 12px; }
+.gs-planning-filter { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.gs-planning-filter-label { font-size: 12px; font-weight: 500; color: var(--gs-text-secondary); }
+.gs-planning-table { border: 1px solid var(--gs-border); border-radius: 12px; background: var(--gs-surface); }
+.gs-planning-table .ant-table-thead > tr > th { background: var(--gs-surface); color: var(--gs-text-secondary); font-size: 12px; font-weight: 600; }
+.gs-planning-table .ant-table-thead > tr > th::before { display: none; }
+.gs-planning-table .ant-table-tbody > tr > td { border-bottom-color: var(--gs-surface-subtle); padding-block: 12px; font-variant-numeric: tabular-nums; }
+.gs-planning-table .ant-table-tbody > tr:hover > td { background: var(--gs-surface-subtle); }
+/* Activity and context tags: one quiet neutral style, the activity name carries the meaning (inline colours are overridden on purpose). */
+.gs-planning-table .ant-tag, .gs-planning-cards .ant-tag { color: var(--gs-text-secondary) !important; background: var(--gs-surface-subtle) !important; border-color: transparent !important; border-radius: 6px; font-weight: 500; }
+.gs-planning-pagination { padding: 12px 0 0; }
+
+.planning-detail-drawer .gs-detail-group { margin-top: 4px; }
+.planning-detail-drawer .gs-detail-group + .gs-detail-group { padding-top: 16px; border-top: 1px solid var(--gs-surface-subtle); }
+.planning-detail-drawer .gs-detail-group > h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--gs-text-secondary); }
+.planning-detail-drawer .gs-detail-group .ant-descriptions-item-label { color: var(--gs-text-secondary); width: 36%; padding-bottom: 8px; }
+.planning-detail-drawer .gs-detail-group .ant-descriptions-item-content { padding-bottom: 8px; }
+.planning-detail-drawer .gs-detail-group .ant-list { border: 0; }
+.planning-detail-drawer .gs-detail-group .ant-list-item { padding-inline: 0; border-block-end-color: var(--gs-surface-subtle); }
+@media (max-width: 767px) { .gs-planning-filters { padding: 12px; } }
+@media (max-width: 767px) {
+  .gs-planning-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; align-items: end; }
+  .gs-planning-filters > :first-child, .gs-planning-filters > .ant-btn-link, .gs-planning-filters > :last-child:not(.gs-planning-filter) { grid-column: auto; }
+  .gs-planning-filters > .ant-btn:first-child { grid-column: 1 / -1; }
+  .gs-planning-filter { max-width: none; flex: none; }
+}

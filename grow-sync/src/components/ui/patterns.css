@@ -1,6 +1,8 @@
+/* Selected rows: a clear navy tint, distinct from hover (neutral grey) and from a normal row. */
+:root { --gs-row-selected: color-mix(in srgb, var(--gs-brand-navigation, #1D2A62) 9%, var(--gs-surface, #fff)); }
 .gs-ui-page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--gs-space-24); margin-bottom: var(--gs-space-24); }
 .gs-ui-page-context { min-width: 0; }
-.gs-ui-page-context h1 { font-size: 28px; line-height: 1.3; font-weight: 600; margin: 8px 0; overflow-wrap: anywhere; }
+.gs-ui-page-context h1 { font-size: 28px; line-height: 1.25; font-weight: 600; margin: 0 0 4px; overflow-wrap: anywhere; letter-spacing: -.01em; }
 .gs-ui-page-context p, .gs-ui-table-header p { color: var(--gs-text-secondary); margin: 0; }
 .gs-ui-page-actions { flex-shrink: 0; }
 .gs-ui-filter-bar { margin-bottom: var(--gs-space-24); }
@@ -10,7 +12,7 @@
 .gs-ui-filter-sheet { display: flex; flex-direction: column; gap: var(--gs-space-16); }
 .gs-ui-filter-sheet > * { width: 100%; }
 .gs-ui-active-filters { margin-top: var(--gs-space-8); }
-.gs-ui-status { display: inline-flex; align-items: center; gap: 6px; color: var(--status-color); background: color-mix(in srgb, var(--status-color) 7%, var(--gs-surface)); border: 1px solid color-mix(in srgb, var(--status-color) 30%, var(--gs-border)); border-radius: 100px; padding: 3px 8px; font-size: 12px; font-weight: 500; line-height: 1.4; }
+.gs-ui-status { display: inline-flex; align-items: center; gap: 6px; color: var(--status-color); background: color-mix(in srgb, var(--status-color) 11%, var(--gs-surface)); border: 0; border-radius: 100px; padding: 3px 10px; font-size: 12px; font-weight: 600; line-height: 1.4; white-space: nowrap; }
 .gs-ui-status-dot { border-radius: 50%; width: 6px; height: 6px; background: currentColor; flex-shrink: 0; }
 .gs-ui-category.ant-tag { color: var(--gs-text-secondary); background: var(--gs-surface-subtle); border-color: var(--gs-border); border-radius: 4px; padding: 3px 8px; line-height: 1.4; }
 .gs-ui-metric { display: flex; align-items: flex-start; flex-direction: column; gap: var(--gs-space-8); padding: var(--gs-space-20); background: var(--gs-surface); border: 1px solid var(--gs-border); border-radius: 12px; text-align: left; min-width: 0; color: var(--gs-text-primary); }
@@ -22,6 +24,10 @@ button.gs-ui-metric:disabled { color: var(--gs-text-disabled); cursor: not-allow
 .gs-ui-metric-value { font-size: 28px; line-height: 1.2; font-weight: 600; overflow-wrap: anywhere; }
 .gs-ui-helper { font-size: 12px; color: var(--gs-text-secondary); }
 .gs-ui-switcher { max-width: 100%; }
+.gs-ui-switcher .ant-segmented { background: var(--gs-surface); border: 1px solid var(--gs-border); padding: 2px; }
+.gs-ui-switcher .ant-segmented-item-selected { background: var(--gs-brand-navigation); color: #fff; box-shadow: none; }
+.gs-ui-switcher .ant-segmented-thumb { background: var(--gs-brand-navigation); }
+.gs-ui-switcher .ant-segmented-item-selected .ant-segmented-item-label { color: #fff; }
 .gs-ui-switcher .ant-segmented { max-width: 100%; }
 .gs-ui-empty { padding: var(--gs-space-24) var(--gs-space-16); }
 .gs-ui-empty strong { color: var(--gs-text-primary); font-size: 16px; font-weight: 600; }
@@ -35,10 +41,11 @@ button.gs-ui-metric:disabled { color: var(--gs-text-disabled); cursor: not-allow
 .gs-ui-data-table { min-width: 0; }
 .gs-ui-table-header { margin-bottom: var(--gs-space-16); }
 .gs-ui-table-header h2 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
-.gs-ui-data-table .ant-table-thead > tr > th { background: var(--gs-surface-subtle); color: var(--gs-text-secondary); font-size: 13px; }
+.gs-ui-data-table .ant-table-thead > tr > th { background: var(--gs-surface); color: var(--gs-text-secondary); font-size: 12px; font-weight: 600; }
 .gs-ui-data-table .ant-table-tbody > tr > td { height: 56px; box-sizing: border-box; padding: 6px 16px; }
 .gs-ui-data-table .ant-table-tbody > tr:hover > td { background: var(--gs-surface-subtle); }
-.gs-ui-data-table .ant-table-tbody > tr.ant-table-row-selected > td { background: var(--gs-surface-selected); }
+.gs-ui-data-table .ant-table-tbody > tr.ant-table-row-selected > td { background: var(--gs-row-selected); }
+.gs-ui-data-table .ant-table-tbody > tr.ant-table-row-selected:hover > td { background: var(--gs-row-selected); }
 .gs-ui-row-action.ant-btn { min-height: 44px; min-width: 44px; }
 .gs-ui-records { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--gs-space-12); }
 .gs-ui-records > li { padding: var(--gs-space-16); border: 1px solid var(--gs-border); border-radius: 12px; background: var(--gs-surface); min-width: 0; }

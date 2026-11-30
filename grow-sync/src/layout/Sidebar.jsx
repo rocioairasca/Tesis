@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { Layout, Menu, Button } from "antd";
+import { Layout, Menu, Button, Avatar } from "antd";
 import { tokens } from '../theme/tokens';
 import { AppIcons } from '../components/AppIcons';
 const { planning: CalendarOutlined, vehicle: CarOutlined, users: UserOutlined, home: DashboardOutlined, harvest: HarvestOutlined, cloud: CloudOutlined, inventory: AppstoreOutlined, lots: EnvironmentOutlined, usage: FormOutlined, collapse: ArrowLeftOutlined } = AppIcons;
@@ -7,7 +7,7 @@ import { Link, useLocation } from "react-router-dom";
 
 import { PERMISSIONS } from "../constants/permissions";
 import { hasPermission } from "../utils/permissions";
-import sidebarField from "../assets/illustrations/sidebar-field.png";
+import { userDisplayName, userInitials } from "../utils/userDisplay.mjs";
 
 const { Sider } = Layout;
 
@@ -78,9 +78,19 @@ const Sidebar = ({ collapsed, onCollapse }) => {
     },
   ];
 
-  const menuItems = allItems
-    .filter((item) => item.show)
-    .map(({ show, ...item }) => ({...item,title:item.label.props.children}));
+  // Navigation is grouped by what the person is doing (same destinations and permissions as before).
+  const GROUPS = [
+    { key: "g-inicio", label: "Inicio", keys: ["dashboard"] },
+    { key: "g-operacion", label: "Operación", keys: ["planning", "usage", "harvest", "registro-lluvias"] },
+    { key: "g-campo", label: "Campo", keys: ["lotes", "vehiculos"] },
+    { key: "g-insumos", label: "Insumos", keys: ["inventario", "remitos"] },
+    { key: "g-admin", label: "Administración", keys: ["usuarios"] },
+  ];
+  const visible = new Map(allItems.filter((item) => item.show).map(({ show, ...item }) => [item.key, { ...item, title: item.label.props.children }]));
+  const menuItems = GROUPS
+    .map((group) => ({ type: "group", key: group.key, label: group.label, children: group.keys.map((key) => visible.get(key)).filter(Boolean) }))
+    .filter((group) => group.children.length);
+  const ROLE_LABELS = { 0: "Empleado", 1: "Supervisor", 2: "Dueño de campo", 3: "Administrador" };
   const routeKey = location.pathname.startsWith('/planificaciones') ? 'planning'
     : location.pathname.startsWith('/productos-') ? 'inventario'
     : location.pathname.startsWith('/usages-') ? 'usage'
@@ -101,16 +111,14 @@ const Sidebar = ({ collapsed, onCollapse }) => {
       onCollapse={onCollapse}
     >
       <div className="gs-sidebar-brand">
-        <img
-          src="/LogoGrande.png"
-          alt={collapsed ? 'GrowSync' : ''}
-        />
-
-        {!collapsed && (
-          <div className="gs-sidebar-wordmark">
-            GrowSync
-          </div>
-        )}
+        <img src="/LogoGrande.png" alt={collapsed ? 'GrowSync' : ''} />
+        {!collapsed && <div className="gs-sidebar-wordmark">GrowSync</div>}
+        <Button type="text" className="gs-sidebar-toggle"
+          aria-label={collapsed ? 'Expandir menú' : 'Colapsar menú'}
+          aria-expanded={!collapsed}
+          title={collapsed ? 'Expandir menú' : 'Colapsar menú'}
+          onClick={() => onCollapse(!collapsed)}
+          icon={<ArrowLeftOutlined style={{ transform: collapsed ? 'rotate(180deg)' : undefined }} />} />
       </div>
 
       <nav aria-label="Navegación principal"><Menu
@@ -120,16 +128,9 @@ const Sidebar = ({ collapsed, onCollapse }) => {
         selectedKeys={[routeKey || "dashboard"]}
         items={menuItems}
       /></nav>
-      {!collapsed && (
-        <div className="gs-sidebar-field" aria-hidden="true">
-          <img src={sidebarField} alt="" draggable={false} />
-        </div>
-      )}
-      <div className="gs-sidebar-collapse">
-        <Button type="text" className="gs-sidebar-toggle" aria-label={collapsed ? 'Expandir menú' : 'Colapsar menú'} aria-expanded={!collapsed}
-          onClick={()=>onCollapse(!collapsed)} icon={<ArrowLeftOutlined style={{transform:collapsed?'rotate(180deg)':undefined}}/>}>
-
-        </Button>
+      <div className="gs-sidebar-user" title={userDisplayName(currentUser)}>
+        <Avatar size={36}>{userInitials(currentUser) || "U"}</Avatar>
+        {!collapsed && <div><strong>{userDisplayName(currentUser)}</strong><span>{ROLE_LABELS[Number(currentUser?.role)] || ""}</span></div>}
       </div>
     </Sider>
   );

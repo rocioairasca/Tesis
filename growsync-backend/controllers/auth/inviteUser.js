@@ -2,6 +2,9 @@ const crypto = require('crypto');
 const supabase = require('../../db/supabaseClient');
 const { getEffectivePermissions, PERMISSIONS } = require('../../constants/permissions');
 const schema = require('../../validations/users.schema');
+const { sendUserInvitationEmail } = require('../../services/emailService');
+
+const ROLE_LABELS = { 0: 'Empleado', 1: 'Supervisor', 2: 'Dueño', 3: 'Administrador' };
 
 module.exports = async function inviteUser(req, res) {
     res.set('Cache-Control', 'no-store');
@@ -20,23 +23,14 @@ module.exports = async function inviteUser(req, res) {
         return res.status(403).json({ error: 'Forbidden', message: 'No puedes invitar ese rol en tu empresa' });
     }
 
-    // 2) Generar token unico
     const token = crypto.randomBytes(32).toString('hex');
     const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + 7); // Expira en 7 dias
+    expiresAt.setDate(expiresAt.getDate() + 7);
 
     try {
-        // 3) Insertar invitacion
         const { data, error } = await supabase
             .from('invitations')
-            .insert([{
-                email,
-                token,
-                company_id,
-                role: inviteRole,
-                expires_at: expiresAt,
-                used: false
-            }])
+            .insert([{ email, token, company_id, role: inviteRole, expires_at: expiresAt, used: false }])
             .select()
             .single();
 
@@ -45,18 +39,53 @@ module.exports = async function inviteUser(req, res) {
             return res.status(500).json({ error: 'DbError', message: 'Error al crear la invitación' });
         }
 
-        // 4) Retornar el link (o solo el token)
-        // En produccion, aqui enviarias un email. Por ahora devolvemos el link.
-        // Asumimos que el frontend corre en localhost:3000 o similar, configurable.
         const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
         const inviteLink = `${frontendUrl}/login?token=${token}`;
 
-        return res.status(201).json({
-            message: 'Invitación creada correctamente',
-            inviteLink,
-            token,
-            invitation: data
-        });
+        // Fetch company name for email template (best-effort, non-blocking)
+        let companyName = 'tu empresa';
+        try {
+            const { data: company } = await supabase
+                .from('companies')
+                .select('name')
+                .eq('id', company_id)
+                .maybeSingle();
+            if (company?.name) companyName = company.name;
+        } catch { /* not critical */ }
+
+        // Attempt email send
+        try {
+            await sendUserInvitationEmail({
+                to: email,
+                companyName,
+                roleLabel: ROLE_LABELS[inviteRole] ?? 'Usuario',
+                inviteLink,
+                expiresAt: data.expires_at,
+            });
+            return res.status(201).json({
+                message: 'Invitación creada y enviada por email',
+                invitation: data,
+                email: { sent: true },
+            });
+        } catch (emailErr) {
+            if (emailErr.code === 'EmailNotConfigured') {
+                // Email not configured: return link for manual copy (backward-compatible)
+                return res.status(201).json({
+                    message: 'Invitación creada correctamente',
+                    inviteLink,
+                    invitation: data,
+                    email: { sent: false },
+                });
+            }
+            // Configured but send failed: preserve invitation, return 202 with link
+            console.error('User invitation email failed:', { code: emailErr.code });
+            return res.status(202).json({
+                message: 'Invitación creada. El email no pudo enviarse; compartí el enlace manualmente.',
+                inviteLink,
+                invitation: data,
+                email: { sent: false },
+            });
+        }
 
     } catch (err) {
         console.error('Invite error:', { code: err.code });

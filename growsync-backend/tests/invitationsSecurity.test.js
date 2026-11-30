@@ -29,6 +29,7 @@ async function fixture(t) {
       update(value){updated=value;return q;},
       eq(key,value){filters.push(row=>row[key]===value);return q;},
       gt(key,value){filters.push(row=>row[key]>value);return q;},
+      is(key,value){filters.push(value===null?row=>row[key]==null:row=>row[key]===value);return q;},
       in(key,values){filters.push(row=>values.includes(row[key]));return q;},
       async execute(single){
         let result;

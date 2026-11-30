@@ -5,6 +5,11 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { ConfigProvider } from 'antd';
 import Harvest from '../src/features/harvest/Harvest';
+import AppLayout from '../src/layout/Layout';
+import BottomNavigation from '../src/components/NavbarBottom';
+import { NotificationsProvider } from '../src/context/NotificationsContext';
+import useIsMobile from '../src/hooks/useIsMobile';
+import '../src/layout/shell.css';
 import api from '../src/services/apiClient';
 import { appTheme } from '../src/theme/theme';
 import { cssVariables } from '../src/theme/tokens';
@@ -12,7 +17,7 @@ import '../src/index.css';
 import '../src/App.css';
 
 const flags = new URLSearchParams(location.search);
-const user = { id: 'u1', email: 'synthetic@example.invalid', role: 2, company_id: 'synthetic-company',
+const user = { id: 'u1', email: 'synthetic@example.invalid', full_name: 'Valeria Suárez', company_name: 'Establecimiento de prueba', role: 2, company_id: 'synthetic-company',
   custom_permissions: ['harvest.view', 'harvest.create', 'harvest.edit', ...(flags.has('edit') ? ['planning.view', 'inventory.view', 'planning.edit', 'inventory.edit'] : [])] };
 localStorage.setItem('user', JSON.stringify(user));
 Object.entries(cssVariables).forEach(([key, value]) => document.documentElement.style.setProperty(key, value));
@@ -119,4 +124,7 @@ api.defaults.adapter = async config => {
   }
   throw new Error('Unexpected request: ' + config.method + ' ' + url);
 };
-createRoot(document.getElementById('root')).render(<ConfigProvider theme={appTheme}><MemoryRouter initialEntries={['/harvest']}><Harvest /></MemoryRouter></ConfigProvider>);
+// ?shell renders the screen inside the real application shell (sidebar, header, mobile bottom navigation) for visual review.
+const Bottom = () => (useIsMobile() ? <BottomNavigation /> : null);
+const screen = flags.has('shell') ? <NotificationsProvider><AppLayout><Harvest /></AppLayout><Bottom /></NotificationsProvider> : <Harvest />;
+createRoot(document.getElementById('root')).render(<ConfigProvider theme={appTheme}><MemoryRouter initialEntries={['/harvest']}>{screen}</MemoryRouter></ConfigProvider>);

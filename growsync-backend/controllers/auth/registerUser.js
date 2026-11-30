@@ -11,6 +11,21 @@ function mapAuth0RegisterError(err) {
   const code = body.error || err.code || 'Auth0Error';
   const description = body.error_description || body.message || err.message || 'Error de Auth0';
 
+  // Auth0 password policy errors — always return Spanish user messages
+  if (code === 'PasswordStrengthError' || /password.*weak/i.test(description)) {
+    return {
+      status: 400,
+      error: 'PasswordTooWeak',
+      message: 'La contraseña es demasiado débil. Usá al menos 8 caracteres combinando mayúsculas, minúsculas, números y símbolos.',
+    };
+  }
+  if (code === 'PasswordHistoryError') {
+    return { status: 400, error: 'PasswordHistory', message: 'Esta contraseña ya fue usada. Elegí una diferente.' };
+  }
+  if (code === 'PasswordNoUserInfoError') {
+    return { status: 400, error: 'PasswordUserInfo', message: 'La contraseña no puede contener datos del usuario.' };
+  }
+
   if (/The user already exists/i.test(description)) {
     return {
       status: 409,
@@ -70,12 +85,13 @@ module.exports = async function registerUser(req, res) {
       return res.status(403).json({ error: 'Forbidden', message: 'El registro requiere una invitación válida' });
     }
 
-    // Buscar invitacion valida
+    // Buscar invitacion valida (no usada, no cancelada, no vencida)
     const { data: invite, error: inviteError } = await supabase
       .from('invitations')
       .select('*')
       .eq('token', token)
       .eq('used', false)
+      .is('cancelled_at', null)
       .gt('expires_at', new Date().toISOString())
       .single();
 

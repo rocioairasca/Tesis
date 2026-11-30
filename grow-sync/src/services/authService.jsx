@@ -92,7 +92,35 @@ export async function inviteUser({ email, role }) {
   if (!res.ok) {
     throw createFetchError(res, data, "No se pudo crear la invitación");
   }
-  return data; // { message, inviteLink, token, invitation }
+  return data; // { message, inviteLink?, invitation, email }
+}
+
+/**
+ * LIST INVITATIONS (GET /api/users/invitations?status=pendiente|usada|vencida)
+ * Requiere users.invite o users.view
+ */
+export async function getInvitations({ status } = {}) {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+  const res = await fetch(`${API_BASE}/users/invitations${qs}`, {
+    headers: authHeaders(),
+  });
+  const data = await safeJson(res);
+  if (!res.ok) throw createFetchError(res, data, 'No se pudieron cargar las invitaciones');
+  return Array.isArray(data) ? data : [];
+}
+
+/**
+ * CANCEL INVITATION (PATCH /api/users/invitations/:id/cancel)
+ * Requiere users.invite
+ */
+export async function cancelInvitation(id) {
+  const res = await fetch(`${API_BASE}/users/invitations/${encodeURIComponent(id)}/cancel`, {
+    method: 'PATCH',
+    headers: authHeaders(),
+  });
+  const data = await safeJson(res);
+  if (!res.ok) throw createFetchError(res, data, 'No se pudo cancelar la invitación');
+  return data;
 }
 
 /**

@@ -31,7 +31,7 @@
 .gs-harvest-workspace { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:var(--gs-space-16); align-items:start; }
 .gs-harvest-workspace > :only-child { grid-column:1 / -1; }
 .gs-harvest-table { min-width:0; overflow:auto; border:1px solid var(--gs-border); border-radius:12px; background:var(--gs-surface); }
-.gs-harvest-table .ant-table { min-width:1020px; }
+.gs-harvest-table .ant-table { min-width:800px; }
 .gs-harvest-table .gs-ui-table-header { padding:var(--gs-space-16); margin-bottom:0; }
 .gs-harvest-table .ant-table-pagination { padding:0 var(--gs-space-16); }
 .gs-harvest-ellipsis { display:block; min-width:0; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -103,7 +103,8 @@
 .gs-harvest-cost--pending { color:var(--gs-text-secondary); }
 .gs-harvest-provisional { margin-left:var(--gs-space-4); color:var(--gs-text-secondary); }
 .gs-harvest-open { padding:0; height:auto; max-width:100%; }
-.gs-harvest-row--selected > td { background:var(--gs-surface-selected) !important; }
+.gs-harvest-row--selected > td { background:var(--gs-row-selected) !important; }
+.gs-harvest-row--selected .gs-harvest-open strong { color:var(--gs-brand-navigation); }
 .gs-harvest-card-costs { display:grid; gap:var(--gs-space-4); }
 .gs-harvest-results-layout { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--gs-space-16); align-items:start; }
 .gs-harvest-results-layout--panel { grid-template-columns:minmax(0,1fr) 440px; }
@@ -164,3 +165,74 @@
 
 /* UI pass 3: completeness section title */
 .gs-harvest-completeness-title { font-size:14px; font-weight:600; color:var(--gs-text-primary); margin:0 0 var(--gs-space-8); }
+/* ---- Visual system pass: one toolbar card, flat summary, quiet table, detail as a side panel ---- */
+.gs-harvest { gap: var(--gs-space-16); }
+.gs-harvest-toolbar { background: var(--gs-surface); border: 1px solid var(--gs-border); border-radius: 12px; padding: 0 var(--gs-space-20) var(--gs-space-16); display: grid; gap: var(--gs-space-12); min-width: 0; }
+.gs-harvest-toolbar .gs-harvest-viewbar { border-bottom: 1px solid var(--gs-border); margin: 0 calc(-1 * var(--gs-space-20)); padding: 0 var(--gs-space-20); }
+.gs-harvest-toolbar .gs-ui-filter-bar { margin: 0; }
+.gs-harvest-toolbar .ant-tabs-nav::before { display: none; }
+.gs-harvest-toolbar .ant-tabs-tab { padding: 16px 4px; font-weight: 500; }
+.gs-harvest-toolbar .ant-tabs-tab-active .ant-tabs-tab-btn { font-weight: 600; }
+.gs-harvest-field { display: grid; gap: 4px; min-width: 0; }
+.gs-harvest-field > span { font-size: 12px; font-weight: 500; color: var(--gs-text-secondary); }
+.gs-harvest .gs-ui-inline-filters { align-items: flex-end; }
+.gs-harvest .gs-ui-filter-controls { align-items: flex-end; }
+.gs-harvest .gs-harvest-campaign .ant-select-selector { border: 1.5px solid var(--gs-brand-navigation); background: var(--gs-surface); font-weight: 600; }
+
+.gs-harvest-summary { border-radius: 12px; }
+.gs-harvest-summary > .gs-ui-metric { padding: var(--gs-space-16) var(--gs-space-20); gap: 4px; }
+.gs-harvest-summary .gs-ui-metric-label { font-size: 12px; font-weight: 500; color: var(--gs-text-secondary); }
+.gs-harvest-summary .gs-ui-metric-value { font-size: 22px; font-variant-numeric: tabular-nums; }
+
+.gs-harvest-table { border-radius: 12px; }
+.gs-harvest-results-table .ant-table-thead > tr > th, .gs-harvest-table .ant-table-thead > tr > th { background: var(--gs-surface); color: var(--gs-text-secondary); font-size: 12px; font-weight: 600; border-bottom: 1px solid var(--gs-border); }
+.gs-harvest-results-table .ant-table-thead > tr > th::before { display: none; }
+.gs-harvest-results-table .ant-table-tbody > tr > td { font-variant-numeric: tabular-nums; border-bottom-color: var(--gs-surface-subtle); }
+.gs-harvest-results-table .ant-table-tbody > tr:hover > td { background: var(--gs-surface-subtle); }
+.gs-harvest-warning { background: color-mix(in srgb, var(--gs-warning) 7%, var(--gs-surface)); border-color: color-mix(in srgb, var(--gs-warning) 35%, var(--gs-border)); }
+
+/* Detail panel */
+.gs-harvest-result-detail { border-radius: 12px; }
+.gs-harvest-detail-header { padding: var(--gs-space-16) var(--gs-space-20); border-bottom: 0; }
+.gs-harvest-detail-header h2 { font-size: 20px; font-weight: 600; }
+.gs-harvest-detail-body { padding: 0 var(--gs-space-20) var(--gs-space-20); gap: var(--gs-space-20); }
+.gs-harvest-detail-body h3 { font-size: 13px; font-weight: 600; color: var(--gs-text-secondary); margin-bottom: var(--gs-space-4); }
+.gs-harvest-detail-row { padding: var(--gs-space-8) 0; border-bottom: 1px solid var(--gs-surface-subtle); font-variant-numeric: tabular-nums; }
+.gs-harvest-detail-row dt { display: flex; align-items: center; gap: var(--gs-space-8); }
+.gs-harvest-costbar { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; margin-bottom: var(--gs-space-8); }
+.gs-harvest-costbar i { min-width: 4px; }
+.gs-harvest-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; display: inline-block; }
+.gs-harvest-dot--products { background: var(--gs-brand-navigation); }
+.gs-harvest-dot--labor { background: var(--gs-brand-accent); }
+.gs-harvest-dot--other { background: var(--gs-brand-lime); }
+.gs-harvest-planning-list > li { border-color: var(--gs-surface-subtle); background: var(--gs-surface-subtle); }
+
+/* Mobile cards: lot first, then production / expense / cost per tonne */
+@media (max-width: 767px) {
+  .gs-harvest-toolbar { padding: 0 var(--gs-space-12) var(--gs-space-12); }
+  .gs-harvest-toolbar .gs-harvest-viewbar { margin: 0 calc(-1 * var(--gs-space-12)); padding: 0 var(--gs-space-12); }
+  .gs-harvest-result-cards > li { padding: var(--gs-space-12) var(--gs-space-16); border-radius: 12px; }
+  .gs-harvest-result-cards .gs-harvest-mobile { font-variant-numeric: tabular-nums; gap: var(--gs-space-4); }
+  .gs-harvest-result-cards .gs-harvest-mobile > span:first-child { color: var(--gs-text-secondary); font-size: 13px; }
+  .gs-harvest-card-costs { border-top: 1px solid var(--gs-surface-subtle); padding-top: var(--gs-space-8); margin-top: var(--gs-space-4); }
+  .gs-harvest-result-cards .gs-harvest-result-child { border-left: 1px solid var(--gs-border); background: var(--gs-surface-subtle); }
+}
+
+/* Results table: compact columns, centered pagination, no totals text */
+.gs-harvest-table .gs-ui-pagination { display:flex; justify-content:center; }
+
+/* Harvest record detail drawer */
+.gs-harvest-detail { gap:var(--gs-space-16); }
+.gs-harvest-detail h2 { font-size:18px; font-weight:600; margin:0; overflow-wrap:anywhere; }
+.gs-harvest-detail-identity { border-bottom:1px solid var(--gs-border); padding-bottom:var(--gs-space-16); display:grid; gap:var(--gs-space-4); }
+.gs-harvest-detail-id-meta { display:flex; flex-wrap:wrap; align-items:center; gap:var(--gs-space-4) var(--gs-space-16); margin:var(--gs-space-4) 0 0; padding:0; font-size:13px; color:var(--gs-text-secondary); }
+.gs-harvest-detail .gs-harvest-metrics { gap:0; border:1px solid var(--gs-border); border-radius:8px; overflow:hidden; }
+.gs-harvest-detail .gs-harvest-metrics .gs-ui-metric--compact { padding:var(--gs-space-8) var(--gs-space-12); border-right:1px solid var(--gs-border); }
+.gs-harvest-detail .gs-harvest-metrics .gs-ui-metric--compact:last-child { border-right:0; }
+.gs-harvest-detail .gs-harvest-metrics .gs-ui-metric-value { font-size:15px; }
+.gs-harvest-detail .gs-harvest-metrics .gs-ui-metric-label { font-size:11px; }
+.gs-harvest-detail .gs-harvest-map { margin-top:0; }
+.gs-harvest-detail .gs-harvest-map svg { height:160px; }
+@media (max-width:767px) {
+  .gs-harvest-detail-id-meta { gap:var(--gs-space-4) var(--gs-space-12); }
+}
