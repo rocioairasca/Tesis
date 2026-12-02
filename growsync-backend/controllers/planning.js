@@ -424,7 +424,7 @@ exports.list = async (req, res, next) => {
              ), '[]') AS lots,
              (${plannedAreaSql}) AS planned_area_ha,
              COALESCE((
-               SELECT json_agg(json_build_object('id', pp.id, 'planning_product_id', pp.id, 'actual_amount', pc.actual_amount, 'usage_id', pc.usage_id, 'product_id', pr.id, 'name', pr.name, 'amount', CASE WHEN to_jsonb(pp)->>'dose_amount' IS NOT NULL THEN to_jsonb(pp.amount::text) ELSE to_jsonb(pp.amount) END, 'unit', pp.unit, 'dose_amount', to_jsonb(pp)->>'dose_amount', 'dose_unit', to_jsonb(pp)->>'dose_unit', 'available_quantity', pr.available_quantity))
+               SELECT json_agg(json_build_object('id', pp.id, 'planning_product_id', pp.id, 'actual_amount', pc.actual_amount, 'usage_id', pc.usage_id, 'product_id', pr.id, 'name', pr.name, 'amount', CASE WHEN to_jsonb(pp)->>'dose_amount' IS NOT NULL THEN to_jsonb(pp.amount::text) ELSE to_jsonb(pp.amount) END, 'unit', pp.unit, 'dose_amount', to_jsonb(pp)->>'dose_amount', 'dose_unit', to_jsonb(pp)->>'dose_unit'))
                FROM planning_products pp
                JOIN products pr ON pr.id = pp.product_id AND pr.company_id = b.company_id
                LEFT JOIN planning_product_completions pc ON pc.planning_product_id = pp.id AND pc.planning_id = pp.planning_id
@@ -484,7 +484,7 @@ exports.getOne = async (req, res, next) => {
              ), '[]') AS lots,
              (${plannedAreaSql}) AS planned_area_ha,
              COALESCE((
-               SELECT json_agg(json_build_object('id', pp.id, 'planning_product_id', pp.id, 'actual_amount', pc.actual_amount, 'usage_id', pc.usage_id, 'product_id', pr.id, 'name', pr.name, 'amount', CASE WHEN to_jsonb(pp)->>'dose_amount' IS NOT NULL THEN to_jsonb(pp.amount::text) ELSE to_jsonb(pp.amount) END, 'unit', pp.unit, 'dose_amount', to_jsonb(pp)->>'dose_amount', 'dose_unit', to_jsonb(pp)->>'dose_unit', 'available_quantity', pr.available_quantity))
+               SELECT json_agg(json_build_object('id', pp.id, 'planning_product_id', pp.id, 'actual_amount', pc.actual_amount, 'usage_id', pc.usage_id, 'product_id', pr.id, 'name', pr.name, 'amount', CASE WHEN to_jsonb(pp)->>'dose_amount' IS NOT NULL THEN to_jsonb(pp.amount::text) ELSE to_jsonb(pp.amount) END, 'unit', pp.unit, 'dose_amount', to_jsonb(pp)->>'dose_amount', 'dose_unit', to_jsonb(pp)->>'dose_unit'))
                FROM planning_products pp
                JOIN products pr ON pr.id = pp.product_id AND pr.company_id = b.company_id
                LEFT JOIN planning_product_completions pc ON pc.planning_product_id = pp.id AND pc.planning_id = pp.planning_id
@@ -1464,7 +1464,7 @@ exports.listDisabled = async (req, res, next) => {
              ), '[]') AS lots,
              (${plannedAreaSql}) AS planned_area_ha,
              COALESCE((
-               SELECT json_agg(json_build_object('id', pp.id, 'planning_product_id', pp.id, 'actual_amount', pc.actual_amount, 'usage_id', pc.usage_id, 'product_id', pr.id, 'name', pr.name, 'amount', CASE WHEN to_jsonb(pp)->>'dose_amount' IS NOT NULL THEN to_jsonb(pp.amount::text) ELSE to_jsonb(pp.amount) END, 'unit', pp.unit, 'dose_amount', to_jsonb(pp)->>'dose_amount', 'dose_unit', to_jsonb(pp)->>'dose_unit', 'available_quantity', pr.available_quantity))
+               SELECT json_agg(json_build_object('id', pp.id, 'planning_product_id', pp.id, 'actual_amount', pc.actual_amount, 'usage_id', pc.usage_id, 'product_id', pr.id, 'name', pr.name, 'amount', CASE WHEN to_jsonb(pp)->>'dose_amount' IS NOT NULL THEN to_jsonb(pp.amount::text) ELSE to_jsonb(pp.amount) END, 'unit', pp.unit, 'dose_amount', to_jsonb(pp)->>'dose_amount', 'dose_unit', to_jsonb(pp)->>'dose_unit'))
                FROM planning_products pp
                JOIN products pr ON pr.id = pp.product_id AND pr.company_id = b.company_id
                LEFT JOIN planning_product_completions pc ON pc.planning_product_id = pp.id AND pc.planning_id = pp.planning_id

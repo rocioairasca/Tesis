@@ -119,6 +119,15 @@ function planningProductValidator(){
  });
  return mod.exports.validateProducts;
 }
+// Expose decoratePlanningProducts (private in planning.js) for direct testing.
+function planningDecorator(){
+ const file=require.resolve('../controllers/planning');
+ const realRequire=require('node:module').createRequire(file),mod={exports:{}};
+ require('node:vm').runInNewContext(fs.readFileSync(file,'utf8')+'\nmodule.exports.decoratePlanningProducts=decoratePlanningProducts;',{
+  module:mod,exports:mod.exports,console,require:id=>id.includes('supabaseClient')?{pool}:id==='./notifications'?{createNotification:async()=>{}}:realRequire(id)
+ });
+ return mod.exports.decoratePlanningProducts;
+}
 
 test('conversión exacta mL/cc/L y g/kg; aliases históricos; familias incompatibles',()=>{
  for(const [quantity,inputUnit,productUnit,expected] of [
@@ -229,5 +238,55 @@ test('ingresos cc: precio siempre por unidad base y denominación explícita si 
  const result=await stock.transaction(pool,c=>stock.receiveStock(c,{...receipt,unit_price_unit:'L'}));
  const batch=(await db.query('SELECT initial_quantity,unit,unit_price FROM stock_batches WHERE id=$1',[result[0].batch_id])).rows[0];
  assert.deepEqual(batch,{initial_quantity:'0.250000',unit:'L',unit_price:'100.000000'});
+});
+
+// ── Fase 1: productUnitHistory — stock_batches como fuente de verdad ─────────
+
+test('unit_locked por stock_batches aunque products.available_quantity sea 0',async()=>{
+ // Producto sin partidas → cambio permitido.
+ const x=await fixture('L');
+ const p0=(await db.query('SELECT * FROM products WHERE id=$1',[x.productId])).rows[0];
+ assert.equal(await history.resolveUnitChange(client,x.companyId,p0,'mL'),'mL');
+ await db.query("UPDATE products SET unit='mL' WHERE id=$1",[x.productId]);
+ // Crear partida y forzar campo legacy a 0 para confirmar que no se lee.
+ await x.receive('1');
+ await db.query('UPDATE products SET available_quantity=0,total_quantity=0 WHERE id=$1',[x.productId]);
+ const p1=(await db.query('SELECT * FROM products WHERE id=$1',[x.productId])).rows[0];
+ assert.equal(Number(p1.available_quantity),0,'campo legacy debe ser 0');
+ // Cambio bloqueado porque stock_batches tiene registros.
+ await assert.rejects(history.resolveUnitChange(client,x.companyId,p1,'L'),/registros asociados/);
+});
+
+test('unit_locked es tenant-safe: partidas de otra empresa no bloquean',async()=>{
+ // Dos productos en empresas distintas con el mismo estado de stock.
+ const a=await fixture('L');
+ const b=await fixture('L'); // empresa distinta
+ // Solo empresa B tiene partida.
+ await b.receive('5');
+ // Empresa A no debe verse afectada por las partidas de empresa B.
+ const pA=(await db.query('SELECT * FROM products WHERE id=$1',[a.productId])).rows[0];
+ assert.equal(await history.resolveUnitChange(client,a.companyId,pA,'mL'),'mL','empresa A no debe estar bloqueada por partidas de empresa B');
+});
+
+// ── Fase 1: planning — decoratePlanningProducts como única fuente ─────────────
+
+test('decoratePlanningProducts ignora products.available_quantity y usa stock_batches',async()=>{
+ const x=await fixture('L');
+ await x.receive('1.5');
+ // Forzar campo legacy a 0 para verificar que no se lee.
+ await db.query('UPDATE products SET available_quantity=0 WHERE id=$1',[x.productId]);
+ const decorate=planningDecorator();
+ const rows=[{products:[{product_id:x.productId,name:'Test',amount:'1',unit:'L'}]}];
+ await decorate(rows,x.companyId);
+ // available_quantity debe venir de stock_batches (1.5), no de products (0).
+ assert.equal(rows[0].products[0].available_quantity,'1.500000');
+});
+
+test('decoratePlanningProducts devuelve 0 cuando no hay partidas',async()=>{
+ const x=await fixture('L'); // sin ingresos
+ const decorate=planningDecorator();
+ const rows=[{products:[{product_id:x.productId,name:'Test',amount:'1',unit:'L'}]}];
+ await decorate(rows,x.companyId);
+ assert.equal(rows[0].products[0].available_quantity,'0');
 });
 

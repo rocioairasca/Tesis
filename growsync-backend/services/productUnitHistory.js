@@ -21,7 +21,10 @@ async function decorateUnitHistory(client,companyId,products) {
     const {rows}=await client.query(`SELECT DISTINCT ${quote(ref.column_name)} AS product_id FROM ${quote(ref.schema_name)}.${quote(ref.table_name)} WHERE ${quote(ref.column_name)}=ANY($1::uuid[])`,[ids]);
     rows.forEach(row=>found.add(String(row.product_id)));
   }
-  return products.map(p=>({...p,unit_history_verified:true,unit_locked:found.has(String(p.id))||Number(p.total_quantity||0)!==0||Number(p.available_quantity||0)!==0}));
+  // Explicit tenant-safe check: lock unit if any stock_batches exist for this company.
+  const {rows:batchRows}=await client.query(`SELECT DISTINCT product_id FROM stock_batches WHERE company_id=$1 AND product_id=ANY($2::uuid[])`,[companyId,ids]);
+  batchRows.forEach(row=>found.add(String(row.product_id)));
+  return products.map(p=>({...p,unit_history_verified:true,unit_locked:found.has(String(p.id))}));
 }
 async function resolveUnitChange(client,companyId,product,nextUnit) {
   if(!validUnit(nextUnit))throw Object.assign(new Error('Unidad base inválida.'),{status:400});
