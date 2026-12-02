@@ -214,6 +214,14 @@ async function resolveHarvestTarget(client, companyId, lotId, subLotId) {
     throw err;
   }
 
+  const geomField = subLotId ? 'sub_lot_geom' : 'lot_geom';
+  if (!target[geomField]) {
+    const entity = subLotId ? 'El sublote' : 'El lote';
+    const err = new Error(`${entity} no tiene geometría registrada. Dibujá el contorno del lote antes de registrar una cosecha.`);
+    err.status = 400;
+    throw err;
+  }
+
   return { ...target, selected_area_ha: areaHa };
 }
 
@@ -327,49 +335,18 @@ async function loadCurrentAssignments(client, companyId, target, harvestDate, lo
 }
 
 async function assertFutureCropStart(client, companyId, target, cropId, harvestDate) {
-  const selectedGeomSql = target.sub_lot_id ? 'target.sub_lot_geom' : 'target.lot_geom';
-
   const { rows } = await client.query(
     `
-    WITH target AS (
-      SELECT
-        l.id AS lot_id,
-        sl.id AS sub_lot_id,
-        ST_CollectionExtract(ST_MakeValid(sl.geom), 3) AS sub_lot_geom,
-        ST_CollectionExtract(ST_MakeValid(l.geom), 3) AS lot_geom
-      FROM lots l
-      LEFT JOIN sub_lots sl
-        ON sl.id = $3::uuid
-       AND sl.lot_id = l.id
-       AND sl.company_id = l.company_id
-      WHERE l.id = $2
-        AND l.company_id = $1
-    )
     SELECT ca.id
-    FROM target
-    JOIN crop_assignments ca
-      ON ca.lot_id = target.lot_id
-     AND ca.company_id = $1
-     AND ca.crop_id = $4
-     AND ca.start_date > $5::date
-    JOIN lots l
-      ON l.id = ca.lot_id
-     AND l.company_id = $1
-    LEFT JOIN sub_lots sl
-      ON sl.id = ca.sub_lot_id
-     AND sl.company_id = $1
-    WHERE ST_Area(
-      ST_CollectionExtract(
-        ST_Intersection(
-          ${selectedGeomSql},
-          ST_CollectionExtract(ST_MakeValid(COALESCE(sl.geom, l.geom)), 3)
-        ),
-        3
-      )::geography
-    ) > 1
+    FROM crop_assignments ca
+    WHERE ca.lot_id = $2
+      AND ca.company_id = $1
+      AND ca.crop_id = $3
+      AND ca.start_date > $4::date
+      AND ($5::uuid IS NULL OR ca.sub_lot_id IS NULL OR ca.sub_lot_id = $5::uuid)
     LIMIT 1
     `,
-    [companyId, target.lot_id, optionalId(target.sub_lot_id), cropId, harvestDate]
+    [companyId, target.lot_id, cropId, harvestDate, optionalId(target.sub_lot_id)]
   );
 
   if (rows.length) {
