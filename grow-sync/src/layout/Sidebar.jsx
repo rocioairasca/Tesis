@@ -19,6 +19,7 @@ const Sidebar = ({ collapsed, onCollapse }) => {
   }, []);
 
   const allItems = [
+    { key: 'economy', icon: <DashboardOutlined />, label: <Link to="/economy">Economía</Link>, show: hasPermission(currentUser, PERMISSIONS.HARVEST_VIEW) },
     {key:"remitos",icon:<FormOutlined />,label:<Link to="/remitos">Remitos</Link>,
       show:hasPermission(currentUser,PERMISSIONS.RECEIPTS_CAPTURE)||hasPermission(currentUser,PERMISSIONS.RECEIPTS_REVIEW)},
     {
@@ -80,7 +81,7 @@ const Sidebar = ({ collapsed, onCollapse }) => {
 
   // Navigation is grouped by what the person is doing (same destinations and permissions as before).
   const GROUPS = [
-    { key: "g-inicio", label: "Inicio", keys: ["dashboard"] },
+    { key: "g-inicio", label: "Inicio", keys: ["dashboard", "economy"] },
     { key: "g-operacion", label: "Operación", keys: ["planning", "usage", "harvest", "registro-lluvias"] },
     { key: "g-campo", label: "Campo", keys: ["lotes", "vehiculos"] },
     { key: "g-insumos", label: "Insumos", keys: ["inventario", "remitos"] },

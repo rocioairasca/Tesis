@@ -32,6 +32,7 @@ const Users = lazy(() =>
 );
 
 const Receipts = lazy(() => import('./features/receipts/Receipts.jsx'));
+const Economy = lazy(() => import('./features/economy/Economy.jsx'));
 
 const Inventory = lazy(() =>
   import("./features/inventory/Inventory.jsx")
@@ -226,6 +227,7 @@ function App() {
               }
             />
 
+            <Route path="/economy" element={<PrivatePage requiredPermission={PERMISSIONS.HARVEST_VIEW}><Economy /></PrivatePage>} />
             <Route path="/remitos" element={<PrivatePage><Receipts /></PrivatePage>} />
 
             <Route

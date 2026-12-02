@@ -114,6 +114,7 @@ app.use('/api/vehicles', ...privateMiddlewares, vehicleRoutes);
 app.use('/api/notifications', ...privateMiddlewares, notificationsRoutes);
 app.use('/api/cost-entries', ...privateMiddlewares, require('./routes/costEntries')(supabase.pool));
 app.use('/api/harvest-records', ...privateMiddlewares, harvestRecordsRoutes);
+app.use('/api/economy', ...privateMiddlewares, require('./routes/economy'));
 app.use('/api/rain-records', ...privateMiddlewares, rainRecordsRoutes);
 
 // ---------------------------------------------------

@@ -420,4 +420,4 @@ async function detail(pool, { user, query = {} }) {
   return result;
 }
 
-module.exports = { results, detail, classify, cents, decimal2, yieldText, distribute, keyOf, parentKeyOf };
+module.exports = { compute, results, detail, classify, cents, decimal2, yieldText, distribute, keyOf, parentKeyOf };

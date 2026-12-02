@@ -4,6 +4,7 @@ import { Button, Tabs, notification } from "antd";
 import { PageHeader, FormDrawer, ViewSwitcher } from "../../components/ui";
 import "./harvest.css";
 import dayjs from "dayjs";
+import { useLocation } from 'react-router-dom';
 import { PlusOutlined } from "../../components/AppIcons";
 
 
@@ -21,11 +22,12 @@ import { PERMISSIONS } from "../../constants/permissions";
 import { hasPermission } from "../../utils/permissions";
 
 const Harvest = () => {
+  const { state: economyLink } = useLocation();
   const currentUser = JSON.parse(localStorage.getItem("user") || "null");
   const canCreate = hasPermission(currentUser, PERMISSIONS.HARVEST_CREATE);
   // UX only: the server enforces planning.view + inventory.view + planning.edit + inventory.edit on every cost write.
   const canEditCosts = [PERMISSIONS.PLANNING_VIEW, PERMISSIONS.INVENTORY_VIEW, PERMISSIONS.PLANNING_EDIT, PERMISSIONS.INVENTORY_EDIT].every((key) => hasPermission(currentUser, key));
-  const [costDrawer, setCostDrawer] = useState({ open: false, preset: null });
+  const [costDrawer, setCostDrawer] = useState({ open: canEditCosts && !!economyLink?.expense, preset: economyLink?.expense || null });
 
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [registrationMode, setRegistrationMode] = useState("current");
@@ -36,7 +38,7 @@ const Harvest = () => {
   const defaultFilters = { campaign: undefined, crop: undefined, surface: undefined, search: "", state: "active", origin: undefined };
   const [tab, setTab] = useState("records");
   const [filters, setFilters] = useState(defaultFilters);
-  const [keyFilter, setKeyFilter] = useState(null);
+  const [keyFilter, setKeyFilter] = useState(economyLink?.records || null);
   const [recordsPage, setRecordsPage] = useState(1);
   const [resultsPage, setResultsPage] = useState(1);
   const [expanded, setExpanded] = useState([]);

@@ -142,7 +142,7 @@ test('porcentajes exactos sin flotantes y bloqueos legibles', () => {
   assert.equal(percentUnits('33.3333'), 333333); assert.equal(percentUnits('100'), 1000000); assert.equal(percentUnits('abc'), null);
   assert.ok(percentsSumToHundred(['33.3333', '33.3333', '33.3334']));
   assert.ok(!percentsSumToHundred(['60', '30'])); assert.ok(!percentsSumToHundred([]));
-  assert.deepEqual(blockerText(['pending_entries']), ['Hay gastos pendientes de cotización.']);
+  assert.deepEqual(blockerText(['pending_entries']), ['Falta confirmar la cotización de gastos en pesos.']);
   assert.equal(revisedBy({ declared_by: 'Ana Pérez', declared_at: '2027-03-05T12:00:00Z' }), 'Revisado por Ana Pérez · 05/03/2027');
 });
 

@@ -49,6 +49,7 @@ const BottomNavigation = () => {
   ].filter((item) => item.show).sort((a,b)=>['dashboard','planning','lotes','inventario'].indexOf(a.key)-['dashboard','planning','lotes','inventario'].indexOf(b.key));
 
   const menuItems = [
+    { key: 'economy', label: 'Economía', icon: <HomeOutlined />, show: hasPermission(currentUser, PERMISSIONS.HARVEST_VIEW), onClick: () => { navigate('/economy'); setDrawerVisible(false); } },
     {key:"remitos",label:"Remitos",icon:<FormOutlined />,
       show:hasPermission(currentUser,PERMISSIONS.RECEIPTS_CAPTURE)||hasPermission(currentUser,PERMISSIONS.RECEIPTS_REVIEW),
       onClick:()=>{navigate("/remitos");setDrawerVisible(false);}},
