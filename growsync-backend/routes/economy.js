@@ -17,4 +17,11 @@ router.get('/campaigns', checkJwt, userData, requirePermission(PERMISSIONS.HARVE
     res.set('Cache-Control', 'no-store').json(await service.campaigns(pool, { user: req.user }));
   } catch (error) { next(error); }
 });
+router.get('/by-crop', checkJwt, userData, requirePermission(PERMISSIONS.HARVEST_VIEW), async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'no-store').json(await service.byCrop(pool, {
+      user: req.user, campaignId: req.query.campaign_id, cropId: req.query.crop_id,
+    }));
+  } catch (error) { next(error); }
+});
 module.exports = router;

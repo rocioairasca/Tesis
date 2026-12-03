@@ -13,7 +13,10 @@ test('GET summary exige autenticación y harvest.view, devuelve no-store y propa
     '../db/supabaseClient': { pool }, '../middleware/checkJwt': jwt,
     '../middleware/userData': userData, '../middleware/requirePermission': key => { assert.equal(key, 'harvest.view'); return permission; },
     '../constants/permissions': { PERMISSIONS: { HARVEST_VIEW: 'harvest.view' } },
-    '../services/economyDashboard': { summary: async (...args) => { calls.push(args); return { totals: {} }; } },
+    '../services/economyDashboard': {
+      summary: async (...args) => { calls.push(args); return { totals: {} }; },
+      byCrop: async (...args) => { calls.push(args); return { lots: [] }; },
+    },
   };
   vm.runInNewContext(fs.readFileSync(require.resolve('../routes/economy'), 'utf8'), { require: key => { assert.ok(key in mocks); return mocks[key]; }, module: { exports: {} } });
   const [path, auth, session, guard, handler] = registrations[0];
@@ -31,6 +34,17 @@ test('GET summary exige autenticación y harvest.view, devuelve no-store y propa
   const failure = new Error('database'); let forwarded;
   mocks['../services/economyDashboard'].summary = async () => { throw failure; };
   await handler(req, res, error => { forwarded = error; }); assert.equal(forwarded, failure);
+  const cropRoute = registrations.find(route => route[0] === '/by-crop');
+  assert.ok(cropRoute);
+  await cropRoute[4]({ user: harvestOnly, query: { campaign_id: CAMPAIGN, crop_id: SOY, company_id: B } }, res, error => { throw error; });
+  const cropCall = calls.at(-1);
+  assert.equal(cropCall[0], pool); assert.equal(cropCall[1].user, harvestOnly);
+  assert.equal(cropCall[1].campaignId, CAMPAIGN); assert.equal(cropCall[1].cropId, SOY);
+  assert.equal(Object.hasOwn(cropCall[1], 'company_id'), false);
+  assert.deepEqual(cache, ['Cache-Control', 'no-store']); assert.deepEqual(response.lots, []);
+  mocks['../services/economyDashboard'].byCrop = async () => { throw failure; };
+  forwarded = null;
+  await cropRoute[4](req, res, error => { forwarded = error; }); assert.equal(forwarded, failure);
 });
 
 test('summary agrupa todo por crop_id, pondera rendimiento y no duplica subdivisiones ni pagina', async () => {

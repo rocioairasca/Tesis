@@ -56,4 +56,41 @@ async function campaigns(pool, { user }) {
   if (!pool) throw fail('Base de datos no disponible.', 503);
   return (await pool.query('SELECT id, name FROM campaigns WHERE company_id = $1 ORDER BY name, id', [user.company_id])).rows;
 }
-module.exports = { summary, campaigns };
+// All inputs here are nonnegative exact decimals from FIN-01. Round ratios once,
+// half up, to the requested precision; unknown values and zero denominators stay unknown.
+function ratio(numerator, denominator, multiplier = 1n, decimals = 2) {
+  if (numerator == null || denominator == null) return null;
+  const units = value => {
+    const [whole, fraction = ''] = String(value).split('.');
+    return BigInt(whole) * 1000000n + BigInt(fraction.padEnd(6, '0'));
+  };
+  const n = units(numerator), d = units(denominator);
+  if (d <= 0n) return null;
+  const scale = 10n ** BigInt(decimals), rounded = (n * multiplier * scale * 2n + d) / (2n * d);
+  return `${rounded / scale}.${String(rounded % scale).padStart(decimals, '0')}`;
+}
+async function byCrop(pool, { user, campaignId, cropId }) {
+  if (!economic.allowed(user, ['harvest.view'])) throw fail('No tenés permiso para consultar Economía.', 403);
+  if (!campaignId || !cropId) throw fail('La campaña y el cultivo son obligatorios.', 400);
+  const state = await harvest.compute(pool, { user, query: { campaign_id: campaignId, crop_id: cropId } });
+  const campaign = state.name.campaign.get(state.filters.campaign_id), crop = state.name.crop.get(state.filters.crop_id);
+  if (campaign == null || crop == null) throw fail('Campaña o cultivo no encontrado.', 404);
+  const totals = { ...state.summary, ...aggregate(state.rows, state.costAccess) };
+  if (state.costAccess) totals.per_ha_usd = ratio(totals.known_cost_usd, totals.surface_ha, 1n, 6);
+  return {
+    campaign: { id: state.filters.campaign_id, name: campaign }, crop: { id: state.filters.crop_id, name: crop },
+    cost_access: state.costAccess, totals,
+    // Only parent rows: their surface, production and cost already include subdivisions.
+    lots: state.rows.map(row => ({
+      key: row.key, lot: row.lot, surface_ha: row.surface_ha, harvested_area_ha: row.harvested_area_ha,
+      production_kg: row.production_kg, yield_kg_ha: row.yield_kg_ha,
+      production_percent: ratio(row.production_kg, totals.production_kg, 100n),
+      ...(state.costAccess ? {
+        known_cost_usd: row.costs.known_total_usd, per_ha_usd: row.costs.per_ha_usd,
+        cost_percent: ratio(row.costs.known_total_usd, totals.known_cost_usd, 100n),
+        cost_status: row.costs.status, is_minimum: row.costs.is_minimum,
+      } : {}),
+    })),
+  };
+}
+module.exports = { summary, campaigns, byCrop };
