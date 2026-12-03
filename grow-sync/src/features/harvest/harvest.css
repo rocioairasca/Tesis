@@ -221,6 +221,15 @@
 /* Results table: compact columns, centered pagination, no totals text */
 .gs-harvest-table .gs-ui-pagination { display:flex; justify-content:center; }
 
+/* HarvestResults within Economy and /harvest:
+   overflow:clip clips at border-radius without creating a scroll container.
+   min-width:0 removes the 800px floor so the outer container never overflows —
+   Ant Design's scroll={{ x:N }} prop on .ant-table-body is the single horizontal scroll.
+   overflow-y:auto prevents any forced vertical scrollbar track. */
+.gs-harvest-results-layout .gs-harvest-table { overflow: clip; }
+.gs-harvest-results-layout .gs-harvest-table .ant-table { min-width: 0; }
+.gs-harvest-results-layout .gs-harvest-table .ant-table-body { overflow-y: auto; }
+
 /* Economy module: primary metrics 2×2 grid + secondary info row */
 .gs-harvest-econ-metrics {
   display: grid;
