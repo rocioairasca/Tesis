@@ -40,7 +40,8 @@ async function reviewSchema(client){
   const known=new Set(['planning_lots:planning_id:planning:id','planning_products:planning_id:planning:id',
     'usage_records:source_planning_id:planning:id','usage_records:source_planning_product_id:planning_products:id',
     'planning_product_completions:planning_id:planning:id','planning_product_completions:planning_product_id:planning_products:id',
-    'crop_assignments:source_planning_id:planning:id']);
+    'crop_assignments:source_planning_id:planning:id',
+    'economic_snapshots:planning_id:planning:id','economic_snapshot_lines:planning_product_id:planning_products:id']);
   for(const fk of incoming)if(!known.has([fk.child,fk.child_columns.join(','),fk.parent,fk.parent_columns.join(',')].join(':')))
     conflict('FK entrante desconocida: '+fk.child+' -> '+fk.parent+'.');
   const triggers=JSON.parse(schema.definitions).triggers||[];
@@ -70,6 +71,10 @@ async function build(client,input,schema,state){
   if(rows(state,'planning_product_completions').some(r=>r.planning_id===CASE.planning||r.planning_product_id===CASE.planningProduct))conflict('Apareció una completion vinculada.');
   if(rows(state,'crop_assignments').some(r=>r.source_planning_id===CASE.planning))conflict('Apareció un ciclo vinculado.');
   if(rows(state,'historical_events').some(r=>r.entity_id===CASE.planning))conflict('La Planning ya tiene eventos históricos.');
+  // Explicit check: no economic evidence linked directly or indirectly to this planning or its product.
+  const relatedSnapshotIds=new Set((rows(state,'economic_snapshots')||[]).filter(r=>r.planning_id===CASE.planning).map(r=>r.id));
+  if(relatedSnapshotIds.size>0)conflict('Existen snapshots económicos vinculados a la planificación objetivo.');
+  if((rows(state,'economic_snapshot_lines')||[]).some(r=>r.planning_product_id===CASE.planningProduct||relatedSnapshotIds.has(r.snapshot_id)))conflict('Existen líneas económicas vinculadas a la planificación objetivo.');
   const lotRows=rows(state,'lots');
   const fromLot=lotRows.find(r=>r.id===CASE.fromLot&&r.company_id===CASE.company&&r.enabled===true);
   const toLot=lotRows.find(r=>r.id===CASE.toLot&&r.company_id===CASE.company&&r.enabled===true);

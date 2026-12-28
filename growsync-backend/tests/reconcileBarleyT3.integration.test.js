@@ -11,7 +11,8 @@ before(async()=>{
   db=new PGlite();await db.exec('CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;');
   for(const file of ['./historySchema.fixture.sql','../migrations/20260916_historical_no_stock.sql',
     '../migrations/20261004_adopt_existing_history.sql','../migrations/20261006_productive_state_declarations.sql',
-    '../migrations/20261007_planning_effective_area.sql'])await db.exec(fs.readFileSync(require.resolve(file),'utf8'));
+    '../migrations/20261007_planning_effective_area.sql',
+    '../migrations/20261104_stock_batch_valuations.sql','../migrations/20261105_economic_execution.sql'])await db.exec(fs.readFileSync(require.resolve(file),'utf8'));
   await db.exec(`CREATE FUNCTION test_updated() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.updated_at=now(); RETURN NEW; END $$;
     CREATE TRIGGER trg_planning_updated_at BEFORE UPDATE ON planning FOR EACH ROW EXECUTE FUNCTION test_updated();`);
   tables=(await db.query("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename")).rows.map(r=>r.tablename);
@@ -26,9 +27,11 @@ async function put(table,row){
 const all=()=>snapshot(db,tables);
 const conflict=promise=>assert.rejects(promise,e=>e.status===409);
 async function fixture(){
-  await db.exec('ALTER TABLE productive_state_declarations DISABLE TRIGGER USER');
+  const guarded=['productive_state_declarations','economic_snapshots','economic_snapshot_lines','economic_snapshot_targets','stock_batch_valuations'];
+  const existing=new Set(tables);
+  for(const t of guarded.filter(t=>existing.has(t)))await db.exec('ALTER TABLE "'+t+'" DISABLE TRIGGER ALL');
   await db.exec('TRUNCATE '+tables.map(t=>'"'+t+'"').join(',')+' CASCADE');
-  await db.exec('ALTER TABLE productive_state_declarations ENABLE TRIGGER USER');
+  for(const t of guarded.filter(t=>existing.has(t)))await db.exec('ALTER TABLE "'+t+'" ENABLE TRIGGER ALL');
   await put('companies',{id:CASE.company,name:'Don Santiago SRL'});
   for(const id of [CASE.actor,responsible])await put('users',{id,company_id:CASE.company,email:id+'@example.test',role:3});
   for(const [id,name] of [[CASE.crop,'Cebada'],[corn,'Maíz'],[soy,'Soja']])await put('crops',{id,company_id:CASE.company,name});
@@ -178,6 +181,50 @@ for(const [table,body,deferred] of [
     `CREATE TRIGGER barley_attack BEFORE ${operation} ON ${table} FOR EACH ROW EXECUTE FUNCTION barley_attack()`);
   t.after(()=>db.exec(`DROP TRIGGER barley_attack ON ${table}; DROP FUNCTION barley_attack();`));
   const p=await x.prepare(),before=await all();await conflict(x.confirm(p));assert.deepEqual(await all(),before);
+});
+async function putEconomicSnapshot(snapshotId,{planningId=CASE.planning,ikey='eco-snap-'+snapshotId.slice(0,8),hash='a'.repeat(64)}={}){
+  await db.exec('ALTER TABLE economic_snapshots DISABLE TRIGGER ALL');
+  await put('economic_snapshots',{id:snapshotId,company_id:CASE.company,planning_id:planningId,
+    phase:'actual',revision:1,state:'sealed',campaign_id:CASE.campaign,effective_date:'2026-06-04',
+    activity_type_snapshot:'siembra',labor_status:'confirmed',economic_status:'complete',
+    created_by:CASE.actor,created_txid:1,idempotency_key:ikey,request_hash:hash});
+  await db.exec('ALTER TABLE economic_snapshots ENABLE TRIGGER ALL');
+}
+test('economic snapshot linked to planning blocks prepare',async()=>{
+  const x=await fixture(),snapshotId=randomUUID();
+  await putEconomicSnapshot(snapshotId);
+  const before=await all();await conflict(x.prepare());assert.deepEqual(await all(),before);
+});
+test('economic snapshot line linked to planningProduct blocks prepare',async()=>{
+  const x=await fixture(),snapshotId=randomUUID();
+  // Snapshot for a different planning (not CASE.planning) so only the line check triggers.
+  await putEconomicSnapshot(snapshotId,{planningId:CASE.laterPlanning,ikey:'eco-line-snap',hash:'b'.repeat(64)});
+  await db.exec('ALTER TABLE economic_snapshot_lines DISABLE TRIGGER ALL');
+  await put('economic_snapshot_lines',{id:randomUUID(),company_id:CASE.company,snapshot_id:snapshotId,
+    kind:'labor',planning_product_id:CASE.planningProduct,area_ha:'68.7130',price_basis:'per_ha',
+    cost_status:'pending',provenance:'test'});
+  await db.exec('ALTER TABLE economic_snapshot_lines ENABLE TRIGGER ALL');
+  const before=await all();await conflict(x.prepare());assert.deepEqual(await all(),before);
+});
+test('unrelated economic snapshot for other planning is preserved after confirm',async()=>{
+  const x=await fixture(),snapshotId=randomUUID();
+  await putEconomicSnapshot(snapshotId,{planningId:CASE.laterPlanning,ikey:'eco-other',hash:'c'.repeat(64)});
+  const before=await all(),p=await x.prepare();await x.confirm(p);const after=await all();
+  assert.deepEqual(after.economic_snapshots,before.economic_snapshots,'economic_snapshots unchanged');
+  assert.deepEqual(after.economic_snapshot_lines,before.economic_snapshot_lines,'economic_snapshot_lines unchanged');
+  assert.deepEqual(after.economic_snapshot_targets,before.economic_snapshot_targets,'economic_snapshot_targets unchanged');
+});
+test('ambiguous economic reference in unrelated evidence blocks prepare via generic detector',async()=>{
+  const x=await fixture(),snapshotId=randomUUID();
+  // Snapshot for a different planning: passes both explicit economic checks.
+  await putEconomicSnapshot(snapshotId,{planningId:CASE.laterPlanning,ikey:'eco-ambig',hash:'d'.repeat(64)});
+  await db.exec('ALTER TABLE economic_snapshot_lines DISABLE TRIGGER ALL');
+  // Line has planning_product_id=NULL (not CASE.planningProduct) and snapshot not linked to CASE.planning.
+  // But provenance accidentally carries the target planning UUID: generic contains-detector must catch this.
+  await put('economic_snapshot_lines',{id:randomUUID(),company_id:CASE.company,snapshot_id:snapshotId,
+    kind:'labor',area_ha:'68.7130',price_basis:'per_ha',cost_status:'pending',provenance:CASE.planning});
+  await db.exec('ALTER TABLE economic_snapshot_lines ENABLE TRIGGER ALL');
+  const before=await all();await conflict(x.prepare());assert.deepEqual(await all(),before);
 });
 test('prepare is enforced read-only even if an SQL helper attempts a write',async()=>{
   const x=await fixture(),before=await all();let attempted=false;
