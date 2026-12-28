@@ -27,7 +27,9 @@ async function setup() {
     CREATE TABLE sub_lots(id uuid PRIMARY KEY,company_id uuid,lot_id uuid,layout_id uuid,name text,area_ha numeric,geom numeric,enabled boolean DEFAULT true);
     CREATE TABLE crop_assignments(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), company_id uuid NOT NULL REFERENCES companies,
       campaign_id uuid,lot_id uuid,sub_lot_id uuid,crop_id uuid,start_date date NOT NULL,end_date date,
-      area_ha numeric(12,4) NOT NULL CHECK(area_ha>0),source_planning_id uuid,created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now());
+      area_ha numeric(12,4) NOT NULL CHECK(area_ha>0),source_planning_id uuid,
+      inventory_impact_mode text NOT NULL DEFAULT 'NORMAL',historical_import_id uuid,
+      created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now());
     CREATE TABLE harvest_records(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), company_id uuid NOT NULL REFERENCES companies,
       lot_id uuid,sub_lot_id uuid,crop_id uuid,crop text,campaign_id uuid,campaign text NOT NULL CHECK(campaign ~ '^[0-9]{4}-[0-9]{4}$'),harvest_date date,
       production_kg numeric(14,2),harvested_area_ha numeric(10,2) CHECK(harvested_area_ha>0),
@@ -204,14 +206,15 @@ test('migration refuses ambiguous legacy allocation without changing schema or a
   } finally { await db.close(); }
 });
 
-test('manual closure snapshot remains immutable after correcting or disabling a journey', async () => {
+test('manual closure rejects area correction and disable pending audited reopening', async () => {
   const { db, call, addCycle, harvest } = await setup();
   try {
     await db.exec(migration); const cycle = await addCycle();
     const record = await harvest('60', '2026-06-10');
     await call('finalizeHarvestCycle', { finalized_date: '2026-06-20', reason: 'weather' }, { assignmentId: cycle.id });
-    await call('updateHarvestRecord', { harvested_area_ha: '59', production_kg: 100 }, { id: record.id });
-    await call('disableHarvestRecord', {}, { id: record.id });
+    await assert.rejects(call('updateHarvestRecord', { harvested_area_ha: '59', production_kg: 100 }, { id: record.id }), /reapertura auditada/);
+    await assert.rejects(call('disableHarvestRecord', {}, { id: record.id }), /reapertura auditada/);
+    assert.equal((await db.query('SELECT harvested_area_ha FROM harvest_records WHERE id=$1',[record.id])).rows[0].harvested_area_ha,'60.00');
     const row = (await db.query('SELECT remaining_area_ha FROM harvest_cycle_closures')).rows[0];
     assert.equal(row.remaining_area_ha, '8.29');
     assert.equal((await db.query('SELECT end_date::text FROM crop_assignments')).rows[0].end_date, '2026-06-20');

@@ -8,6 +8,7 @@ import { getUserFriendlyError } from '../../utils/userFriendlyErrors';
 import { hasPermission } from '../../utils/permissions';
 import { PERMISSIONS } from '../../constants/permissions';
 import { formatHectares, parseHectaresInput, formatHectaresInput } from '../../utils/harvestUtils';
+import {intentScope,prepareIntent,resumeIntent} from './harvestIntents.mjs';
 
 const reasons = [
   ['measurement_difference', 'Diferencia de medición'], ['unharvested_area', 'Superficie no cosechada'],
@@ -50,13 +51,15 @@ export default function HarvestCycleFields({ form, fieldName, initialRecord, onF
     try {
       const values = await closureForm.validateFields();
       setSaving(true);
-      await finalizeHarvestCycle(selectedCycle.id, { ...values, finalized_date: calendarDateKey(values.finalized_date), client_timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+      const scope=intentScope(JSON.parse(localStorage.getItem('user')||'null'))+':closure';
+      await prepareIntent(localStorage,scope,[{assignmentId:selectedCycle.id,body:{ ...values, finalized_date: calendarDateKey(values.finalized_date), client_timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }}]);
+      await resumeIntent(localStorage,scope,(p,key)=>finalizeHarvestCycle(p.assignmentId,p.body,key));
       notification.success({ message: 'Ciclo finalizado. La superficie pendiente quedó registrada.' });
       setSelectedCycle(null);
       onFinalized?.();
     } catch (error) {
       if (!error.errorFields) notification.error({ message: getUserFriendlyError(error, 'No se pudo finalizar el ciclo.') });
-    } finally { setSaving(false); }
+    } finally { window.dispatchEvent(new Event('harvest-intents-changed')); setSaving(false); }
   };
 
   return <>

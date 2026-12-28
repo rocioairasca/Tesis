@@ -1,6 +1,6 @@
 import { campaignLabel } from '../../utils/campaigns.mjs';
 import { calendarDateKey, parseCalendarDate } from '../../utils/calendarDate';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Button,
@@ -27,9 +27,10 @@ import {
   CloseOutlined
 } from '../../components/AppIcons';
 
-import { createHarvestRecord, updateHarvestRecord } from '../../services/harvestService';
+import { createHarvestRecord, updateHarvestRecord, finalizeHarvestCycle } from '../../services/harvestService';
 import { calculateYieldKgHa, formatNumber, formatHectares, parseHectaresInput } from '../../utils/harvestUtils';
 import { getUserFriendlyError } from '../../utils/userFriendlyErrors';
+import {intentScope,readIntent,prepareIntent,resumeIntent,clearResolvedIntent} from './harvestIntents.mjs';
 
 const { Text } = Typography;
 
@@ -78,6 +79,17 @@ const HarvestForm = ({
   const clientTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const needsHistorical = !initialRecord && mode === 'current' && calendarDateKey(chosenDate) < today;
   const [submitting, setSubmitting] = useState(false);
+  const scope=initialRecord?null:intentScope(JSON.parse(localStorage.getItem('user')||'null'));
+  const [batch,setBatch]=useState(()=>scope?readIntent(localStorage,scope):null);
+  const closureScope=intentScope(JSON.parse(localStorage.getItem('user')||'null'))+':closure';
+  const [closureBatch,setClosureBatch]=useState(()=>readIntent(localStorage,closureScope));
+  useLayoutEffect(()=>{
+    const reload=()=>{setClosureBatch(readIntent(localStorage,closureScope));if(scope)setBatch(readIntent(localStorage,scope));};
+    // Also refresh immediately on actor/tenant changes before painting old results.
+    reload();
+    window.addEventListener('harvest-intents-changed',reload);window.addEventListener('storage',reload);
+    return ()=>{window.removeEventListener('harvest-intents-changed',reload);window.removeEventListener('storage',reload);};
+  },[scope,closureScope]);
   const isAppliedRecord = !!initialRecord?.has_productive_cycle;
   const selectedItems = Form.useWatch('items', form) || [];
 
@@ -219,9 +231,9 @@ const HarvestForm = ({
           notes: item.notes || notes || null
         });
       } else {
-        for (const item of items) {
+        const payloads=items.map(item => {
           const surface = parseSurfaceKey(item.surface_key);
-          await createHarvestRecord({
+          return {
             ...trace,
             ...surface,
             crop_id: item.crop_id,
@@ -229,8 +241,10 @@ const HarvestForm = ({
             production_kg: item.production_kg,
             harvested_area_ha: parseHectaresInput(item.harvested_area_ha),
             notes: item.notes || notes || null
-          });
-        }
+          };
+        });
+        setBatch(await prepareIntent(localStorage,scope,payloads));
+        await resumeIntent(localStorage,scope,createHarvestRecord,setBatch);
       }
 
       notification.success({
@@ -260,8 +274,33 @@ const HarvestForm = ({
     const name = errorFields[0]?.name || [];
     setStep(name[0] !== 'items' ? 0 : name.at(-1) === 'production_kg' ? 2 : 1);
   };
+  const recover=async()=>{
+    setSubmitting(true);
+    try{await resumeIntent(localStorage,scope,createHarvestRecord,setBatch);notification.success({message:'Resultados de cosecha recuperados.'});onSuccess?.();}
+    catch(error){notification.error({message:getUserFriendlyError(error,'No se pudo recuperar la cosecha. Reintentá con la misma intención.')});}
+    finally{setSubmitting(false);}
+  };
   return (
+    <>
+    {closureBatch && <Alert type="warning" message="Cierre documentado conservado"
+      description={<><p>Ciclo: {closureBatch.items[0]?.payload.assignmentId} · Estado: {closureBatch.items[0]?.state}</p>
+      {closureBatch.items[0]?.result && <p>Evidencia: {closureBatch.items[0].result.id} · Cosechado: {closureBatch.items[0].result.harvested_area_ha} ha · Diferencia documentada: {closureBatch.items[0].result.remaining_area_ha} ha.</p>}
+      <Space><Button loading={submitting} onClick={async()=>{
+        setSubmitting(true);
+        try{await resumeIntent(localStorage,closureScope,(p,key)=>finalizeHarvestCycle(p.assignmentId,p.body,key),setClosureBatch);notification.success({message:'Evidencia original del cierre recuperada.'});onSuccess?.();}
+        catch(error){notification.error({message:getUserFriendlyError(error,'No se pudo recuperar el cierre.')});}
+        finally{setSubmitting(false);}
+      }}>Recuperar evidencia del cierre</Button>
+      <Button disabled={submitting||closureBatch.items.some(i=>['ready','uncertain'].includes(i.state))} onClick={async()=>{await clearResolvedIntent(localStorage,closureScope);setClosureBatch(null);}}>Reconocer resultado e iniciar otro cierre</Button></Space></>} />}
+    {batch && <Alert type="info" showIcon message="Registros de cosecha guardados para recuperación"
+      description={<><p>{batch.items.filter(i=>i.state==='confirmed').length} confirmados de {batch.items.length}. Los datos enviados están protegidos hasta resolver el resultado.</p>
+        {batch.items.map((item,index)=><p key={item.key}>Registro {index+1}: {item.state} {item.result?.id ? `· ${item.result.id}` : ''}</p>)}
+        <Space><Button loading={submitting} onClick={recover}>Recuperar resultados / reintentar</Button>
+        <Button disabled={submitting||batch.items.some(i=>['ready','uncertain'].includes(i.state))} onClick={async()=>{
+          await clearResolvedIntent(localStorage,scope);setBatch(null);resetForm();setStep(0);
+        }}>Iniciar una nueva intención con otros datos</Button><Button onClick={onCancel}>Cerrar; conservar recuperación</Button></Space></>} />}
     <Form
+      disabled={submitting || !!batch}
       form={form}
       layout="vertical"
       onFinish={values => step === 3 ? handleSubmit(values) : nextStep()}
@@ -548,7 +587,11 @@ const HarvestForm = ({
         </Button>}
       </div>
     </Form>
+    </>
   );
 };
 
-export default HarvestForm;
+export default function ScopedHarvestForm(props){
+  const user=JSON.parse(localStorage.getItem('user')||'null');
+  return <HarvestForm key={`${intentScope(user)}:${props.initialRecord?.id||'new'}`} {...props} />;
+}

@@ -1,9 +1,10 @@
 import api from '../services/apiClient';
 
 export const getHarvestContext = async (params) => (await api.get('/harvest-records/context', { params })).data;
-export const finalizeHarvestCycle = async (assignmentId, payload) => (
-  await api.post(`/harvest-records/cycles/${assignmentId}/finalize`, payload)
-).data;
+export const finalizeHarvestCycle = async (assignmentId, payload, key) => {
+  if(!key)throw new Error('Falta la clave de la intención de cierre.');
+  return (await api.post(`/harvest-records/cycles/${assignmentId}/finalize`, payload, {headers:{'Idempotency-Key':key}})).data;
+};
 
 export const getHarvestFilters = async () => {
     const res = await api.get('/harvest-records/stats/filters');
@@ -50,8 +51,9 @@ export const getHarvestRecordById = async (id) => {
   return res.data;
 };
 
-export const createHarvestRecord = async (payload) => {
-  const res = await api.post('/harvest-records', payload);
+export const createHarvestRecord = async (payload, key) => {
+  if(!key)throw new Error('Falta la clave de la intención de cosecha.');
+  const res = await api.post('/harvest-records', payload, {headers:{'Idempotency-Key':key}});
   return res.data;
 };
 

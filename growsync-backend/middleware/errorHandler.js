@@ -99,6 +99,20 @@ module.exports = (err, req, res, _next) => {
       });
     }
     if (pgCode === '23514') {
+      // Known trigger messages represent domain conflicts, not data format errors.
+      const domainConflicts = {
+        'Historical productive cycles cannot be recalculated':
+          'No es posible registrar actividad sobre este ciclo productivo histórico adoptado.',
+        'Adoption cannot change productive data':
+          'La operación intentó modificar datos productivos ya adoptados como históricos.',
+        'Inventory impact mode and import provenance are immutable':
+          'El modo de impacto de inventario y el origen de adopción no pueden modificarse.',
+      };
+      for (const [trigger, userMessage] of Object.entries(domainConflicts)) {
+        if (err.message && err.message.includes(trigger)) {
+          return res.status(409).json({ message: userMessage });
+        }
+      }
       return res.status(400).json({
         message: statusMessage(400),
       });

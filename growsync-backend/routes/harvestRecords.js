@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const {rejectModeInput,historical,blockHistorical}=require('../middleware/historicalOperations');
+const {rejectModeInput,historical}=require('../middleware/historicalOperations');
 router.use(rejectModeInput);
 
 const harvestRecordsController = require('../controllers/harvestRecords');
@@ -17,7 +17,8 @@ router.get('/context', checkJwt, userData,
   harvestRecordsController.getHarvestContext);
 router.post('/cycles/:assignmentId/finalize', checkJwt, userData,
   requireAnyPermission(PERMISSIONS.HARVEST_EDIT),
-  blockHistorical('crop_assignments','assignmentId'),
+  // Only this audited lifecycle operation may close an adopted cycle.
+  // Other historical guards remain in place; the controller never edits its facts.
   harvestRecordsController.finalizeHarvestCycle);
 
 router.get(

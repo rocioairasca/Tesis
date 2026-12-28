@@ -1,14 +1,14 @@
 const { areaCents, areaValue, fail, dateKey, cycleBalance } = require('./harvestAreas');
 const { isHistorical } = require('./inventoryImpact');
 
-async function lockAssignments(client, companyId, ids) {
+async function lockAssignments(client, companyId, ids, { allowHistorical = false } = {}) {
   const unique = [...new Set(ids)].sort();
   await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1::text || ':' || lot_id::text, 0))
     FROM (SELECT DISTINCT lot_id FROM crop_assignments WHERE company_id=$1 AND id=ANY($2::uuid[]) ORDER BY lot_id) scoped`, [companyId, unique]);
   const { rows } = await client.query(`SELECT * FROM crop_assignments
     WHERE company_id = $1 AND id = ANY($2::uuid[]) ORDER BY id FOR UPDATE`, [companyId, unique]);
   if (!unique.length || rows.length !== unique.length) throw fail('Ciclo productivo no encontrado.', 404);
-  if (rows.some(isHistorical)) throw fail('Los ciclos históricos requieren una corrección histórica explícita.',409);
+  if (!allowHistorical && rows.some(isHistorical)) throw fail('Los ciclos históricos requieren una corrección histórica explícita.',409);
   return rows;
 }
 
@@ -80,18 +80,21 @@ async function assertNoReopeningConflict(client, companyId, assignment, endDate)
 async function recalculate(client, companyId, assignments) {
   await client.query("SELECT set_config('growsync.harvest_cycle_write', 'on', true)");
   for (const assignment of assignments) {
-    // Historical and explicit closures are not inferred from current totals.
-    if (isHistorical(assignment)) continue;
+    // Legacy closures are not re-inferred from current totals.
     if (assignment.harvest_closure_source === 'legacy') continue;
     const balance = cycleBalance(assignment.area_ha, await ledger(client, companyId, assignment.id));
     if (balance.remaining < 0) throw fail('La superficie acumulada supera la superficie del ciclo.', 409);
     if (assignment.harvest_closure_source === 'manual') continue;
-    const oldEnd = assignment.end_date && dateKey(assignment.end_date);
-    if (oldEnd && (!balance.endDate || balance.endDate > oldEnd)) {
-      await assertNoReopeningConflict(client, companyId, assignment, balance.endDate);
+    const newEndDate = balance.endDate || null;
+    const newClosureSource = newEndDate ? 'automatic' : null;
+    const currentEndDate = assignment.end_date ? dateKey(assignment.end_date) : null;
+    // Skip UPDATE when nothing actually changes — avoids a touch-trigger side effect on historical cycles.
+    if (newEndDate === currentEndDate && newClosureSource === assignment.harvest_closure_source) continue;
+    if (currentEndDate && (!newEndDate || newEndDate > currentEndDate)) {
+      await assertNoReopeningConflict(client, companyId, assignment, newEndDate);
     }
     await client.query(`UPDATE crop_assignments SET end_date = $1, harvest_closure_source = $2
-      WHERE id = $3 AND company_id = $4`, [balance.endDate, balance.endDate ? 'automatic' : null, assignment.id, companyId]);
+      WHERE id = $3 AND company_id = $4`, [newEndDate, newClosureSource, assignment.id, companyId]);
   }
 }
 

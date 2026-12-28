@@ -5,6 +5,7 @@ const { areaCents, areaValue, fail, dateKey, cycleBalance, validateManualClosure
 const { lockAssignments, ledger, balances, allocate, recalculate, assertNoReopeningConflict } = require('../services/harvestCycles');
 
 const { validateRegistration, validateEffectiveDate } = require('../services/harvestRegistration');
+const { fingerprint } = require('../services/stock');
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const UUID_FILTER_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -275,6 +276,8 @@ async function loadCurrentAssignments(client, companyId, target, harvestDate, lo
       ca.end_date,
       ca.area_ha,
       ca.harvest_closure_source,
+      ca.inventory_impact_mode,
+      ca.historical_import_id,
       cr.name AS crop_name,
       cp.name AS campaign_name,
       cp.start_date AS campaign_start_date,
@@ -427,6 +430,7 @@ function assertSingleCampaign(assignments) {
 
 exports.createHarvestRecord = async (req, res, next) => {
   const client = await pool.connect();
+  let receiptContext;
 
   try {
     const { company_id, id: authUserId } = req.user;
@@ -437,6 +441,31 @@ exports.createHarvestRecord = async (req, res, next) => {
       err.status = 400;
       throw err;
     }
+    if (!authUserId) throw fail('No pudimos identificar al usuario.');
+    const key = req.get?.('Idempotency-Key');
+    if (key !== undefined && (typeof key !== 'string' || !key.trim() || key.length > 200)) {
+      throw fail('Idempotency-Key inválido (máximo 200 caracteres).');
+    }
+    if (Object.hasOwn(req.body, 'inventory_impact_mode') || Object.hasOwn(req.body, 'historical_import_id')) {
+      throw fail('La procedencia histórica no se modifica desde una cosecha ordinaria.');
+    }
+    const requestHash = key === undefined ? null : fingerprint({ actorId: authUserId, body: req.body });
+    await client.query('BEGIN');
+    if (key !== undefined) {
+      // Same tenant/key lock order as the other idempotent backend operations.
+      // Replay precedes date/cycle validation: an original current-day harvest may
+      // be retried tomorrow, after closure, or after its ordinary correction.
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))', [`harvest-create:${company_id}:${key}`]);
+      const { rows: previous } = await client.query(`SELECT request_hash, response_body, response_status
+        FROM harvest_creation_requests WHERE company_id=$1 AND idempotency_key=$2`, [company_id, key]);
+      if (previous.length) {
+        if (previous[0].request_hash !== requestHash) throw fail('La clave de idempotencia ya corresponde a otra operación.', 409);
+        await client.query('COMMIT');
+        return res.status(previous[0].response_status).json(previous[0].response_body);
+      }
+      await client.query('SAVEPOINT harvest_work');
+      receiptContext={table:'harvest_creation_requests',companyId:company_id,key,hash:requestHash};
+    }
     if (!lot_id || !crop_id) {
       const err = new Error('Seleccioná lote y cultivo.');
       err.status = 400;
@@ -444,12 +473,9 @@ exports.createHarvestRecord = async (req, res, next) => {
     }
 
     assertDate(harvest_date);
-    if (!authUserId) throw fail('No pudimos identificar al usuario.');
     const trace = validateRegistration(req.body);
     const productionKg = toNumber(production_kg, 'production_kg debe ser un número mayor o igual a 0', { min: 0 });
     const harvestedAreaHa = areaValue(areaCents(harvested_area_ha));
-
-    await client.query('BEGIN');
 
     const target = await resolveHarvestTarget(client, company_id, lot_id, sub_lot_id);
     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))', [`${company_id}:${target.lot_id}`]);
@@ -491,10 +517,18 @@ exports.createHarvestRecord = async (req, res, next) => {
     }
     await recalculate(client, company_id, assignments.filter((a) => allocations.some((item) => item.crop_assignment_id === a.id)));
 
+    const result = await fetchHarvestById(client, harvestId, company_id);
+    if (key !== undefined) {
+      // Explicit text cast matches postgres.js JSON serialization elsewhere.
+      await client.query(`INSERT INTO harvest_creation_requests
+        (company_id,idempotency_key,request_hash,harvest_id,response_body)
+        VALUES ($1,$2,$3,$4,$5::text::jsonb)`, [company_id, key, requestHash, harvestId, JSON.stringify(result)]);
+    }
     await client.query('COMMIT');
 
-    return res.status(201).json(await fetchHarvestById(pool, harvestId, company_id));
+    return res.status(201).json(result);
   } catch (error) {
+    if(await require('../services/harvestRequestOutcome').rejectRequest(client,res,error,receiptContext).catch(()=>false))return;
     await client.query('ROLLBACK').catch(() => {});
     if (error.code === '23505') {
       error.status = 409;
@@ -672,9 +706,17 @@ async function mutateHarvest(req, res, next, enabled) {
     const { rows } = await client.query('SELECT * FROM harvest_records WHERE id = $1 AND company_id = $2 FOR UPDATE', [req.params.id, company_id]);
     const current = rows[0];
     if (!current) throw fail('Registro de cosecha no encontrado', 404);
+    // Adopted harvests retain their separate administrative correction flow.
+    // Only new, ordinary records may recalculate an adopted base cycle.
+    if (current.inventory_impact_mode !== 'NORMAL' || current.historical_import_id) {
+      throw fail('Esta cosecha requiere una corrección histórica explícita.', 409);
+    }
     const { rows: links } = await client.query('SELECT * FROM harvest_crop_assignments WHERE harvest_id = $1 ORDER BY crop_assignment_id', [current.id]);
-    const assignments = links.length ? await lockAssignments(client, company_id, links.map((l) => l.crop_assignment_id)) : [];
+    const assignments = links.length ? await lockAssignments(client, company_id, links.map((l) => l.crop_assignment_id), { allowHistorical: true }) : [];
     const body = req.body || {};
+    if (Object.hasOwn(body, 'inventory_impact_mode') || Object.hasOwn(body, 'historical_import_id')) {
+      throw fail('La procedencia histórica no se modifica desde una cosecha ordinaria.');
+    }
     for (const key of ['registered_retroactively','retroactive_reason','retroactive_notes','registration_timezone','created_by','created_at']) {
       if (Object.hasOwn(body,key)) throw fail('La procedencia y autoría del registro original se conservan.');
     }
@@ -688,6 +730,10 @@ async function mutateHarvest(req, res, next, enabled) {
     const area = isStatusChange ? String(current.harvested_area_ha) : areaValue(areaCents(body.harvested_area_ha));
     if (areaCents(area) <= 0) throw fail('La superficie debe ser mayor a cero.');
     const changedArea = areaCents(area) !== areaCents(current.harvested_area_ha);
+    if ((changedArea || isStatusChange || body.allocations !== undefined)
+      && assignments.some(a => a.harvest_closure_source === 'manual')) {
+      throw fail('El ciclo tiene un cierre documentado. Cambiar hectáreas o habilitación requiere una reapertura auditada independiente; el cierre no se modifica automáticamente.', 409);
+    }
     if (assignments.length && !isStatusChange) {
       if ((body.lot_id !== undefined && !sameId(body.lot_id, current.lot_id))
         || (body.sub_lot_id !== undefined && !sameId(body.sub_lot_id, current.sub_lot_id))
@@ -775,15 +821,33 @@ exports.getHarvestContext = async (req, res, next) => {
 
 exports.finalizeHarvestCycle = async (req, res, next) => {
   const client = await pool.connect();
+  let receiptContext;
   try {
     const { company_id, id: userId } = req.user;
     if (!company_id || !userId) throw fail('No pudimos identificar tu empresa o usuario.');
     const { finalized_date, reason, notes } = req.body;
+    const key = req.get?.('Idempotency-Key');
+    if (key !== undefined && (typeof key !== 'string' || !key.trim() || key.length > 200)) throw fail('Idempotency-Key inválido.');
+    const hash = key === undefined ? null : fingerprint({ actorId:userId, assignmentId:req.params.assignmentId, body:req.body });
+    await client.query('BEGIN');
+    if (key !== undefined) {
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1::text,0))',[`harvest-close:${company_id}:${key}`]);
+      const previous = (await client.query('SELECT request_hash,response_body,response_status FROM harvest_closure_requests WHERE company_id=$1 AND idempotency_key=$2',[company_id,key])).rows[0];
+      if (previous) {
+        if (previous.request_hash !== hash) throw fail('La clave de idempotencia ya corresponde a otro cierre.',409);
+        await client.query('COMMIT');
+        return res.status(previous.response_status).json(previous.response_body);
+      }
+      await client.query('SAVEPOINT harvest_work');
+      receiptContext={table:'harvest_closure_requests',companyId:company_id,key,hash};
+    }
     assertDate(finalized_date);
     validateEffectiveDate(finalized_date, req.body.client_timezone);
     validateManualClosure(reason, notes);
-    await client.query('BEGIN');
-    const [assignment] = await lockAssignments(client, company_id, [req.params.assignmentId]);
+    // HAR-F1 permits audited lifecycle closure, while agronomic facts and
+    // historical provenance remain protected by the database trigger.
+    const [assignment] = await lockAssignments(client, company_id, [req.params.assignmentId], { allowHistorical: true });
+    if (assignment.inventory_impact_mode === 'HISTORICAL_NO_STOCK' && !assignment.historical_import_id) throw fail('El ciclo histórico no tiene procedencia de adopción verificable.',409);
     if (assignment.end_date || assignment.harvest_closure_source) throw fail('El ciclo ya está cerrado. No se modifica su cierre existente.', 409);
     const entries = await ledger(client, company_id, assignment.id);
     const balance = cycleBalance(assignment.area_ha, entries);
@@ -796,9 +860,12 @@ exports.finalizeHarvestCycle = async (req, res, next) => {
       [company_id, assignment.id, finalized_date, reason, notes?.trim() || null, userId, areaValue(balance.total), areaValue(balance.harvested), areaValue(balance.remaining)]);
     await client.query("SELECT set_config('growsync.harvest_cycle_write', 'on', true)");
     await client.query("UPDATE crop_assignments SET end_date=$1, harvest_closure_source='manual' WHERE id=$2 AND company_id=$3", [finalized_date, assignment.id, company_id]);
+    if (key !== undefined) await client.query(`INSERT INTO harvest_closure_requests(company_id,idempotency_key,request_hash,closure_id,response_body)
+      VALUES ($1,$2,$3,$4,$5::text::jsonb)`,[company_id,key,hash,rows[0].id,JSON.stringify(rows[0])]);
     await client.query('COMMIT');
     return res.status(201).json(rows[0]);
   } catch (error) {
+    if(await require('../services/harvestRequestOutcome').rejectRequest(client,res,error,receiptContext).catch(()=>false))return;
     await client.query('ROLLBACK').catch(() => {});
     next(error);
   } finally { client.release(); }

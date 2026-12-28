@@ -19,7 +19,8 @@ for (const TZ of ['America/Argentina/Buenos_Aires', 'Etc/GMT-2']) {
       const parseDate = db.options.parsers[1082];
       let stored;
       const api = {
-        post: async (url, payload) => {
+        post: async (url, payload, config) => {
+          assert.equal(config.headers['Idempotency-Key'], 'calendar-fixture-' + payload.harvest_date);
           const wire = JSON.parse(JSON.stringify(payload));
           assert.match(wire.harvest_date, /^\\d{4}-\\d{2}-\\d{2}$/);
           stored = { ...wire, harvest_date: parseDate(types.calendarDate.serialize(wire.harvest_date)) };
@@ -36,7 +37,7 @@ for (const TZ of ['America/Argentina/Buenos_Aires', 'Etc/GMT-2']) {
       ]) {
         const selected = parseCalendarDate(key);
         assert.equal(selected.format('YYYY-MM-DD'), key);
-        const saved = await service.createHarvestRecord({harvest_date:calendarDateKey(selected)});
+        const saved = await service.createHarvestRecord({harvest_date:calendarDateKey(selected)}, 'calendar-fixture-' + key);
         const response = await service.getHarvestRecordById('fixture');
         assert.equal(saved.harvest_date,key);
         assert.equal(response.harvest_date,key);

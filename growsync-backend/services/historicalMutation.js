@@ -23,6 +23,13 @@ async function mutate(pool,{companyId,actorId,table,id,body={},enabled}){
     assertModeUnchanged(current,body);
     if (!isHistorical(current)) return null;
     await authorize(client,companyId,actorId);
+    if(table==='harvest_records' && typeof enabled==='boolean' && enabled!==current.enabled){
+      const links=(await client.query('SELECT crop_assignment_id FROM harvest_crop_assignments WHERE harvest_id=$1',[id])).rows;
+      if(links.length){
+        const cycles=await require('./harvestCycles').lockAssignments(client,companyId,links.map(l=>l.crop_assignment_id),{allowHistorical:true});
+        if(cycles.some(c=>c.harvest_closure_source==='manual'))throw fail('El ciclo tiene un cierre documentado. Cambiar habilitación requiere una reapertura auditada independiente.',409);
+      }
+    }
     const verifyProtected=table==='planning'?await protectPlanning(client,companyId,actorId,typeof enabled==='boolean'?(enabled?'planning.enable':'planning.disable'):'planning.edit'):null;
     const beforeGraph=table==='planning'?await planningGraph(client,id):null;
     let linkedCycles=false,beforeMembership;
