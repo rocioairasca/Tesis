@@ -100,7 +100,26 @@ async function build(client,input,schema,state){
   const known=new Set(['planning','planning_lots','planning_products','usage_records','planning_product_completions','crop_assignments','historical_events']);
   const contains=value=>value===CASE.planning||value===CASE.planningProduct||
     (value&&typeof value==='object'&&Object.values(value).some(contains));
-  for(const table of schema.tables)if(!known.has(table)&&rows(state,table).some(contains))conflict('Relación no revisada con la Planning: '+table+'.');
+  // Single predicate for the one known historical notification: planning_assigned, same company,
+  // recipient is a user of that company, and data carries exactly {planning_id, activity_type}.
+  const isExpectedNotification=r=>
+    r.type==='planning_assigned'&&r.company_id===CASE.company&&
+    (rows(state,'users')||[]).some(u=>u.id===r.user_id&&u.company_id===CASE.company)&&
+    r.data!=null&&typeof r.data==='object'&&!Array.isArray(r.data)&&
+    Object.keys(r.data).length===2&&
+    r.data.planning_id===CASE.planning&&r.data.activity_type==='siembra';
+  // Explicit check: any notification that contains a CASE graph identifier must match the predicate exactly.
+  const suspectNotifs=(rows(state,'notifications')||[]).filter(contains);
+  if(suspectNotifs.some(r=>!isExpectedNotification(r)))
+    conflict('Notificación no reconocida con referencia a la Planning objetivo.');
+  for(const table of schema.tables){
+    if(known.has(table))continue;
+    // Notifications already validated by the explicit check are excluded from the generic scan.
+    const tableRows=table==='notifications'
+      ?(rows(state,table)).filter(r=>!isExpectedNotification(r))
+      :rows(state,table);
+    if(tableRows.some(contains))conflict('Relación no revisada con la Planning: '+table+'.');
+  }
   const expected=(await client.query(`SELECT ((to_jsonb(p)||jsonb_build_object('crop_id',$2::uuid))-'updated_at')::text AS planning
     FROM public.planning p WHERE id=$1`,[CASE.planning,CASE.crop])).rows[0].planning;
   const expectedLot=(await client.query(`SELECT (to_jsonb(l)||jsonb_build_object('lot_id',$2::uuid))::text AS value

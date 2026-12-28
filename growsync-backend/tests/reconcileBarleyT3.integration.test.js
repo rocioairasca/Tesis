@@ -226,6 +226,52 @@ test('ambiguous economic reference in unrelated evidence blocks prepare via gene
   await db.exec('ALTER TABLE economic_snapshot_lines ENABLE TRIGGER ALL');
   const before=await all();await conflict(x.prepare());assert.deepEqual(await all(),before);
 });
+async function putNotification({type='planning_assigned',data={planning_id:CASE.planning,activity_type:'siembra'},company_id=CASE.company,user_id=CASE.actor}={}){
+  await put('notifications',{id:randomUUID(),user_id,company_id,type,priority:'medium',
+    title:'Planificación asignada',message:'msg',data});
+}
+test('valid planning_assigned notification allows prepare and confirm; preserved byte by byte',async()=>{
+  const x=await fixture();
+  await putNotification();
+  const before=await all(),p=await x.prepare();
+  assert.ok(p.fingerprint,'prepare succeeds with known notification');
+  await x.confirm(p);
+  const after=await all();
+  assert.deepEqual(after.notifications,before.notifications,'notification row untouched after confirm');
+});
+test('notification with CASE.planning but foreign company_id blocks prepare',async()=>{
+  const x=await fixture(),otherCompany=randomUUID();
+  await put('companies',{id:otherCompany,name:'Empresa ajena'});
+  await put('users',{id:randomUUID(),company_id:otherCompany,email:'x@x.test',role:3});
+  const foreignUser=(await db.query('SELECT id FROM users WHERE company_id=$1',[otherCompany])).rows[0].id;
+  await putNotification({company_id:otherCompany,user_id:foreignUser});
+  const before=await all();await conflict(x.prepare());assert.deepEqual(await all(),before);
+});
+test('notification with CASE.planning but unexpected type blocks prepare',async()=>{
+  const x=await fixture();
+  await putNotification({type:'planning_updated'});
+  const before=await all();await conflict(x.prepare());assert.deepEqual(await all(),before);
+});
+test('notification with CASE.planningProduct in data blocks prepare via explicit detector',async()=>{
+  const x=await fixture();
+  // data contains planningProduct UUID (not covered by the allowed pattern) → explicit check blocks.
+  await putNotification({type:'usage_recorded',data:{planning_product_id:CASE.planningProduct}});
+  const before=await all();await conflict(x.prepare());assert.deepEqual(await all(),before);
+});
+test('notification with extra data keys blocks prepare',async()=>{
+  const x=await fixture();
+  // data matches planning_id and activity_type but carries an extra key → Object.keys.length !== 2.
+  await putNotification({data:{planning_id:CASE.planning,activity_type:'siembra',extra:'unexpected'}});
+  const before=await all();await conflict(x.prepare());assert.deepEqual(await all(),before);
+});
+test('notification with correct company_id but recipient from foreign company blocks prepare',async()=>{
+  const x=await fixture(),foreignCompany=randomUUID(),foreignUser=randomUUID();
+  await put('companies',{id:foreignCompany,name:'Empresa ajena'});
+  await put('users',{id:foreignUser,company_id:foreignCompany,email:'foreign@x.test',role:0});
+  // company_id=CASE.company (correct) but user_id belongs to foreignCompany → recipient check fails.
+  await putNotification({user_id:foreignUser});
+  const before=await all();await conflict(x.prepare());assert.deepEqual(await all(),before);
+});
 test('prepare is enforced read-only even if an SQL helper attempts a write',async()=>{
   const x=await fixture(),before=await all();let attempted=false;
   const badPool={async connect(){return {release(){},async query(sql,args){if(sql.startsWith('SELECT c.relname,c.relkind')&&!attempted){attempted=true;await db.query("UPDATE lots SET name='unexpected'");}return db.query(sql,args);}};}};
