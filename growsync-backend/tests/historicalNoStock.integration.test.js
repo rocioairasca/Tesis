@@ -27,6 +27,10 @@ async function database(t,migrate=true,postgresJson=false){
   await db.exec(fs.readFileSync(require.resolve('../migrations/20261007_planning_effective_area.sql'),'utf8'));
   await db.exec(fs.readFileSync(require.resolve('../migrations/20261107_planning_selection_mode.sql'),'utf8'));
   await db.exec(fs.readFileSync(require.resolve('../migrations/20261008_planning_field_context.sql'),'utf8'));
+  await db.exec('CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;');
+  await db.exec(fs.readFileSync(require.resolve('../migrations/20261104_stock_batch_valuations.sql'),'utf8'));
+  await db.exec(fs.readFileSync(require.resolve('../migrations/20261228_product_price_references.sql'),'utf8'));
+  await db.exec(fs.readFileSync(require.resolve('../migrations/20261229_planning_products_price.sql'),'utf8'));
   if(migrate) await db.exec(fs.readFileSync(path.join(__dirname,'../migrations/20260916_historical_no_stock.sql'),'utf8'));
   let tail=Promise.resolve();const queries=[];
   const pool={async connect(){const previous=tail;let release;tail=new Promise(r=>release=r);await previous;

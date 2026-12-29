@@ -57,6 +57,12 @@ const ProductItem = z.object({
   product_id: z.string().uuid(),
   amount: require('../services/inventoryQuantity').inputQuantitySchema.optional().nullable(),
   unit: require('../services/inventoryUnits').inputUnitSchema.optional().nullable(),
+  // Price fields — optional, default pending; stripped by Zod if unknown
+  unit_price: z.union([z.number(), z.string()]).transform(v => v === '' || v == null ? null : Number(v)).optional().nullable(),
+  price_currency: z.enum(['USD','ARS']).optional().nullable(),
+  price_source: z.enum(['reference','batch_cost','manual']).optional().nullable(),
+  price_status: z.enum(['confirmed','estimated','pending']).optional().nullable(),
+  price_reference_id: z.string().uuid().optional().nullable(),
 });
 
 const ActualProductItem = z.object({

@@ -145,6 +145,33 @@ const hasEffectivePermission = (user, permission) => {
   return permissions.includes('all') || permissions.includes(permission);
 };
 
+// Acceso económico: planning.view + inventory.view, igual que economicExecution.authorize.
+const hasEconomicAccess = (user) =>
+  hasEffectivePermission(user, PERMISSIONS.PLANNING_VIEW) &&
+  hasEffectivePermission(user, PERMISSIONS.INVENTORY_VIEW);
+
+const stripPriceFields = (products) =>
+  (products || []).map(({ unit_price, price_currency, price_source, price_status, price_reference_id, ...rest }) => rest);
+
+// Normaliza los campos económicos de un producto. Nunca confía en el estado enviado por el
+// cliente: precio manual => 'estimated'; batch_cost => 'confirmed' (la DB exige evidencia real);
+// una referencia solo queda 'confirmed' si la DB valida que es invoice/contract.
+const priceInvalid = (message) => Object.assign(new Error(message), { status: 422 });
+const normalizePriceFields = (p, canWrite) => {
+  if (!canWrite || p.unit_price == null) return [null, null, null, 'pending', null];
+  const price = Number(p.unit_price);
+  if (!Number.isFinite(price) || price < 0) throw priceInvalid('El precio unitario es inválido.');
+  if (!['USD', 'ARS'].includes(p.price_currency)) throw priceInvalid('La moneda del precio es inválida.');
+  const source = p.price_source ?? 'manual';
+  if (source === 'manual') return [price, p.price_currency, 'manual', 'estimated', null];
+  if (source === 'batch_cost') return [price, p.price_currency, 'batch_cost', 'confirmed', null];
+  if (source === 'reference') {
+    if (!p.price_reference_id) throw priceInvalid('Falta la referencia de precio.');
+    return [price, p.price_currency, 'reference', p.price_status === 'confirmed' ? 'confirmed' : 'estimated', p.price_reference_id];
+  }
+  throw priceInvalid('El origen del precio es inválido.');
+};
+
 const PLANNING_STATUS_TRANSITIONS = {
   planificado: new Set(['pendiente', 'en_progreso', 'completado']),
   pendiente: new Set(['planificado', 'en_progreso', 'completado']),
@@ -424,7 +451,7 @@ exports.list = async (req, res, next) => {
              ), '[]') AS lots,
              (${plannedAreaSql}) AS planned_area_ha,
              COALESCE((
-               SELECT json_agg(json_build_object('id', pp.id, 'planning_product_id', pp.id, 'actual_amount', pc.actual_amount, 'usage_id', pc.usage_id, 'product_id', pr.id, 'name', pr.name, 'amount', CASE WHEN to_jsonb(pp)->>'dose_amount' IS NOT NULL THEN to_jsonb(pp.amount::text) ELSE to_jsonb(pp.amount) END, 'unit', pp.unit, 'dose_amount', to_jsonb(pp)->>'dose_amount', 'dose_unit', to_jsonb(pp)->>'dose_unit'))
+               SELECT json_agg(json_build_object('id', pp.id, 'planning_product_id', pp.id, 'actual_amount', pc.actual_amount, 'usage_id', pc.usage_id, 'product_id', pr.id, 'name', pr.name, 'amount', CASE WHEN to_jsonb(pp)->>'dose_amount' IS NOT NULL THEN to_jsonb(pp.amount::text) ELSE to_jsonb(pp.amount) END, 'unit', pp.unit, 'dose_amount', to_jsonb(pp)->>'dose_amount', 'dose_unit', to_jsonb(pp)->>'dose_unit', 'unit_price', pp.unit_price, 'price_currency', pp.price_currency, 'price_source', pp.price_source, 'price_status', pp.price_status, 'price_reference_id', pp.price_reference_id))
                FROM planning_products pp
                JOIN products pr ON pr.id = pp.product_id AND pr.company_id = b.company_id
                LEFT JOIN planning_product_completions pc ON pc.planning_product_id = pp.id AND pc.planning_id = pp.planning_id
@@ -435,6 +462,9 @@ exports.list = async (req, res, next) => {
     `;
     const { rows } = await pool.query(dataSql, p);
     await decoratePlanningProducts(rows, company_id);
+
+    const canSeePrices = hasEconomicAccess(req.user);
+    if (!canSeePrices) rows.forEach(r => { r.products = stripPriceFields(r.products); });
 
     return res.json({
       data: rows,
@@ -505,6 +535,7 @@ exports.getOne = async (req, res, next) => {
       if (!allowed) return;
     }
     await decoratePlanningProducts(rows, company_id);
+    if (!hasEconomicAccess(req.user)) rows.forEach(r => { r.products = stripPriceFields(r.products); });
     return res.json(rows[0]);
   } catch (e) {
     next(e);
@@ -522,6 +553,7 @@ const createPlanningRecord = async (
     body,
     companyId,
     userId,
+    actingUser = null,
     allowClosedHistorical = false,
     forcedStatus = null,
     skipScheduleConflicts = false,
@@ -625,15 +657,21 @@ const createPlanningRecord = async (
 
   if (!recipeSnapshot && Array.isArray(products) && products.length) {
     await assertProductTenancy(client, products, companyId);
+    const canWritePrices = hasEconomicAccess(actingUser);
     const tuples = products
-      .map((_, i) => `($1, $${i * 3 + 2}, $${i * 3 + 3}, $${i * 3 + 4})`)
+      .map((_, i) => `($1, $${i * 8 + 2}, $${i * 8 + 3}, $${i * 8 + 4}, $${i * 8 + 5}, $${i * 8 + 6}, $${i * 8 + 7}, $${i * 8 + 8}, $${i * 8 + 9})`)
       .join(',');
     const params = [id];
     products.forEach(p => {
-      params.push(p.product_id, p.amount ?? null, p.unit ?? null);
+      params.push(
+        p.product_id, p.amount ?? null, p.unit ?? null,
+        ...normalizePriceFields(p, canWritePrices)
+      );
     });
     await client.query(
-      `INSERT INTO planning_products(planning_id, product_id, amount, unit) VALUES ${tuples}`,
+      `INSERT INTO planning_products(planning_id, product_id, amount, unit,
+         unit_price, price_currency, price_source, price_status, price_reference_id)
+       VALUES ${tuples}`,
       params
     );
   }
@@ -655,6 +693,7 @@ exports.create = async (req, res, next) => {
       body: req.body,
       companyId: company_id,
       userId,
+      actingUser: req.user,
       allowClosedHistorical: hasEffectivePermission(req.user, PERMISSIONS.PLANNING_EDIT),
     });
 
@@ -697,6 +736,7 @@ exports.registerCompleted = async (req, res, next) => {
       body: req.body,
       companyId: company_id,
       userId,
+      actingUser: req.user,
       allowClosedHistorical: hasEffectivePermission(req.user, PERMISSIONS.PLANNING_EDIT),
       forcedStatus: 'pendiente',
       skipScheduleConflicts: true,
@@ -1239,15 +1279,21 @@ exports.update = async (req, res, next) => {
       await assertProductTenancy(client, products, company_id);
       await client.query('DELETE FROM planning_products WHERE planning_id = $1', [id]);
       if (products.length) {
+        const canWritePrices = hasEconomicAccess(req.user);
         const tuples = products
-          .map((_, i) => `($1, $${i * 3 + 2}, $${i * 3 + 3}, $${i * 3 + 4})`)
+          .map((_, i) => `($1, $${i * 8 + 2}, $${i * 8 + 3}, $${i * 8 + 4}, $${i * 8 + 5}, $${i * 8 + 6}, $${i * 8 + 7}, $${i * 8 + 8}, $${i * 8 + 9})`)
           .join(',');
         const params = [id];
         products.forEach(p => {
-          params.push(p.product_id, p.amount ?? null, p.unit ?? null);
+          params.push(
+            p.product_id, p.amount ?? null, p.unit ?? null,
+            ...normalizePriceFields(p, canWritePrices)
+          );
         });
         await client.query(
-          `INSERT INTO planning_products(planning_id, product_id, amount, unit) VALUES ${tuples}`,
+          `INSERT INTO planning_products(planning_id, product_id, amount, unit,
+             unit_price, price_currency, price_source, price_status, price_reference_id)
+           VALUES ${tuples}`,
           params
         );
       }
@@ -1474,6 +1520,8 @@ exports.listDisabled = async (req, res, next) => {
     `;
     const { rows } = await pool.query(dataSql, p);
     await decoratePlanningProducts(rows, company_id);
+
+    if (!hasEconomicAccess(req.user)) rows.forEach(r => { r.products = stripPriceFields(r.products); });
 
     return res.json({
       data: rows,

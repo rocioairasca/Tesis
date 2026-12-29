@@ -112,4 +112,6 @@ router.post('/:id/adjustments',checkRole(2),requirePermission(PERMISSIONS.INVENT
 
 router.use('/:id/batches/:batchId/valuation', require('./stockBatchValuations')(require('../db/supabaseClient').pool));
 
+router.use('/:id/prices', require('./productPriceReferences')(require('../db/supabaseClient').pool));
+
 module.exports = router;
