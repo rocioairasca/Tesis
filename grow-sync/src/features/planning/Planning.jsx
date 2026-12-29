@@ -135,6 +135,7 @@ import {
 } from "./historicalPlanning.mjs";
 import {
   economicEditPermissions,
+  economicReadPermissions,
   executionEconomicPayload,
 } from "./planningEconomics.mjs";
 import {
@@ -2148,7 +2149,7 @@ const Planning = () => {
               !isEditingCompleted && !partialAreaAllowed(selectedActivityType)?row.area_ha:(effectiveAreas[row.key] ?? row.effective_area_ha)
             }))} />}
 </div></PlanningFormSection>
-<PlanningFormSection title="Productos" description="Dosis y cantidades para la superficie seleccionada." icon={Package} wide><div ref={setRecipeProductContainer}/>{!selectedRecipeId&&<PlanningFormProducts form={form} products={products} area={selectedPlanningArea.toFixed(4)} completed={isEditingCompleted} performed={!editing&&registerCompleted}/>} </PlanningFormSection>
+<PlanningFormSection title="Productos" description="Dosis y cantidades para la superficie seleccionada." icon={Package} wide><div ref={setRecipeProductContainer}/>{!selectedRecipeId&&<PlanningFormProducts form={form} products={products} area={selectedPlanningArea.toFixed(4)} completed={isEditingCompleted} performed={!editing&&registerCompleted} canViewPrices={economicReadPermissions.every(p=>hasPermission(currentUser,p))}/>} </PlanningFormSection>
 <PlanningFormSection title="Costo de la labor" description="La valorización pendiente puede completarse después." icon={DollarOutlined}>          {!editing && registerCompleted && <ExecutionEconomicFields
             showTargets={false} compact planning={{field_context:selectedFieldContext,crop_id:selectedFormCropId,campaign_name:selectedCampaign?.name,
               lots:selectedAreaRows.map(row=>({...parseSelectionKey(row.key),name:row.name}))}}

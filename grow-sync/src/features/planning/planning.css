@@ -55,6 +55,42 @@
 .planning-selection-areas { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
 .planning-selection-area .ant-input-number { width: 100%; }
 .planning-selection-summary { font-size: 13px; margin-bottom: 12px; }
+/* Product entry panel + committed items list */
+.planning-product-entry { background: var(--gs-surface-subtle,#f7faf3); border: 1px solid var(--gs-border,#e5e7eb); border-radius: 8px; padding: 12px; margin-bottom: 16px; }
+.planning-product-entry > .planning-product-entry-label { font-size: 12px; color: var(--gs-text-secondary,#6b7280); margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+.planning-product-entry-row { display: grid; grid-template-columns: minmax(160px,2.5fr) minmax(80px,1fr) minmax(100px,1fr) 110px; gap: 10px; align-items: start; margin-bottom: 10px; }
+.planning-product-entry-row:last-of-type { margin-bottom: 0; }
+.planning-product-entry-row-price { grid-template-columns: minmax(100px,1fr) 90px auto; }
+.planning-product-entry-field { display: flex; flex-direction: column; min-width: 0; }
+.planning-product-entry-label-text { font-size: 12px; font-weight: 500; color: var(--gs-text-secondary,#6b7280); margin-bottom: 4px; white-space: nowrap; }
+.planning-product-entry-actions { flex-direction: row; align-items: flex-end; }
+.planning-product-entry-error { font-size: 12px; color: #ff4d4f; margin-top: 2px; }
+.planning-product-entry-suggestion { font-size: 12px; padding-top: 8px; border-top: 1px dashed var(--gs-border,#e5e7eb); margin-top: 8px; }
+
+.planning-product-items { border: 1px solid var(--gs-border,#e5e7eb); border-radius: 8px; overflow: hidden; }
+.planning-product-items-head { display: grid; grid-template-columns: minmax(120px,2fr) minmax(80px,1fr) minmax(140px,1.5fr) minmax(80px,1fr) 72px; gap: 8px; padding: 8px 12px; background: var(--gs-surface,#fff); border-bottom: 1px solid var(--gs-border,#e5e7eb); font-size: 12px; font-weight: 600; color: var(--gs-text-secondary,#6b7280); }
+.planning-product-items-head.no-prices { grid-template-columns: minmax(120px,2fr) minmax(80px,1fr) 72px; }
+.planning-product-item-row { display: grid; grid-template-columns: minmax(120px,2fr) minmax(80px,1fr) minmax(140px,1.5fr) minmax(80px,1fr) 72px; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--gs-surface-subtle,#f3f4f6); align-items: center; }
+.planning-product-item-row.no-prices { grid-template-columns: minmax(120px,2fr) minmax(80px,1fr) 72px; }
+.planning-product-item-row:last-of-type { border-bottom: 0; }
+.planning-product-item-row.planning-product-item-editing { background: #fffbe6; }
+.planning-product-item-name { min-width: 0; overflow-wrap: anywhere; }
+.planning-product-item-qty,.planning-product-item-subtotal { font-variant-numeric: tabular-nums; }
+.planning-product-item-price { min-width: 0; }
+.planning-product-item-actions { display: flex; gap: 2px; justify-content: flex-end; }
+.planning-product-subtotal { padding: 8px 12px; background: var(--gs-surface-subtle,#f7faf3); border-top: 1px solid var(--gs-border,#e5e7eb); font-size: 13px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+@media (max-width: 767px) {
+  .planning-product-entry-row { grid-template-columns: 1fr 1fr; }
+  .planning-product-entry-product { grid-column: 1 / -1; }
+  .planning-product-entry-row-price { grid-template-columns: 1fr 80px; }
+  .planning-product-entry-actions { grid-column: 1 / -1; flex-direction: row; }
+  .planning-product-items-head { display: none; }
+  .planning-product-item-row { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto auto; gap: 4px 8px; }
+  .planning-product-item-name { grid-column: 1 / -1; }
+  .planning-product-item-actions { justify-content: flex-start; }
+}
+
 .planning-form-products-toolbar { display: flex; justify-content: flex-end; margin-bottom: 12px; }
 .planning-form-section-wide { grid-template-columns: 1fr; gap: 12px; }
 .planning-form-products-head,.planning-form-modal .planning-form-product-row { display: grid; grid-template-columns: minmax(160px,2fr) minmax(90px,1fr) minmax(110px,1fr) 100px 80px; gap: 12px; }

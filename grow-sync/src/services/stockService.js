@@ -29,3 +29,10 @@ export const createBatchValuation = async (productId, batchId, payload, idempote
 export const registerInventoryReceipt = async (payload, idempotencyKey) => (
   await api.post('/products/receipts', payload, { headers: { 'Idempotency-Key': idempotencyKey } })
 ).data;
+
+export const getProductPrices = (productId, params) =>
+  api.get(`/products/${productId}/prices`, { params }).then(r => r.data);
+export const createProductPrice = (productId, payload) =>
+  api.post(`/products/${productId}/prices`, payload).then(r => r.data);
+export const getProductPriceSuggestion = (productId, date) =>
+  api.get(`/products/${productId}/prices/suggestion`, { params: date ? { date } : {} }).then(r => r.data);

@@ -1,46 +1,391 @@
-import React,{useEffect} from 'react';
-import {Form,Select,InputNumber,Button,Tooltip,Alert} from 'antd';
-import {EditOutlined,DeleteOutlined} from '../../../components/AppIcons';
-import {normalizeQuantity,compatibleUnitOptions,exceedsAvailable} from '../../../utils/inventoryConversion';
-import {normalizeUnit,quantityLabel} from '../../../utils/inventoryUnits';
-import {calculateRecipeItem} from '../planningRecipe.mjs';
-export default function PlanningFormProducts({form,products,area,completed,performed}) {
- const rows=Form.useWatch('products',form)||[];
- useEffect(()=>{
-  for(const [index,item] of (form.getFieldValue('products')||[]).entries())if(item?.ui_dose!=null&&Number(area)>0){
-   const p=products.find(p=>(p.id||p._id)===item.product_id);
-   try{const total=calculateRecipeItem({dose_amount:item.ui_dose,dose_unit:item.unit,product_unit:p.unit,area_ha:String(area)});form.setFieldValue(['products',index,'amount'],total.amount);}catch{/* Field validation handles incomplete input. */}
-  }
- },[area,form]);
- return <Form.List name="products">{(fields,{add,remove})=><>
-  <div className="planning-form-products-toolbar"><Button onClick={()=>add({})} disabled={completed}>Agregar producto</Button></div>
-  {performed&&fields.length>0&&<Alert type="info" message="Los productos se descontarán de partidas existentes y vigentes en la fecha efectiva. El stock se valida al guardar."/>}
-  <div className="planning-form-products-head" aria-hidden="true"><span>Producto</span><span>Dosis / ha</span><span>Cantidad total</span><span>Unidad</span><span>Acciones</span></div>
-  {fields.map(({key,name})=>{
-   const item=rows[name]||{},p=products.find(p=>(p.id||p._id)===item.product_id),unit=normalizeUnit(p?.unit||item.unit);
-   const calculate=dose=>{
-    if(dose==null||!p||!area)return;
-    try{form.setFieldValue(['products',name,'amount'],calculateRecipeItem({dose_amount:dose,dose_unit:unit,product_unit:p.unit,area_ha:String(area)}).amount);form.setFieldValue(['products',name,'unit'],unit);}catch{}
-   };
-   return <div key={key} className="planning-product-row planning-form-product-row">
-    <Form.Item name={[name,'product_id']} label="Producto" rules={completed?[]:[{required:true,message:'Seleccioná un producto.'}]}>
-     <Select showSearch optionFilterProp="label" disabled={completed} options={products.map(p=>({value:p.id||p._id,label:p.name}))}
-      onChange={id=>{form.setFieldValue(['products',name,'unit'],normalizeUnit(products.find(p=>(p.id||p._id)===id)?.unit));form.setFieldValue(['products',name,'ui_dose'],null);}}/>
-    </Form.Item>
-    <Form.Item name={[name,'ui_dose']} label="Dosis / ha">
-     <InputNumber stringMode decimalSeparator="," disabled={completed||!p||!area} min="0" onChange={calculate} placeholder={area&&item.amount!=null?String(Number(item.amount)/Number(area)):undefined}/>
-    </Form.Item>
-    <Form.Item name={[name,'amount']} label={performed?'Cantidad utilizada':'Cantidad'} rules={completed?[]:[{required:true,message:'Ingresá la cantidad.'},{validator:(_,v)=>{
-     try{normalizeQuantity({quantity:v,inputUnit:item.unit||unit,productUnit:unit});if(!performed&&exceedsAvailable(v,item.unit||unit,unit,p?.available_quantity??0))throw Error('No hay stock suficiente.');return Promise.resolve();}catch(e){return Promise.reject(e);}
-    }}]} extra={p?'Disponible: '+quantityLabel(p.available_quantity??0,unit):null}>
-     <InputNumber stringMode decimalSeparator="," disabled={completed} onChange={()=>form.setFieldValue(['products',name,'ui_dose'],null)}/>
-    </Form.Item>
-    <Form.Item name={[name,'unit']} label="Unidad"><Select disabled={completed||!p} options={compatibleUnitOptions(unit)} onChange={()=>form.setFieldValue(['products',name,'ui_dose'],null)}/></Form.Item>
-    <div className="planning-form-product-actions">
-     <Tooltip title="Editar" trigger={['hover','focus']}><Button type="text" aria-label="Editar" icon={<EditOutlined/>} disabled={completed} onClick={()=>form.getFieldInstance(['products',name,'product_id'])?.focus()}/></Tooltip>
-     <Tooltip title="Eliminar" trigger={['hover','focus']}><Button danger type="text" aria-label="Eliminar" icon={<DeleteOutlined/>} disabled={completed} onClick={()=>remove(name)}/></Tooltip>
-    </div>
-   </div>;
-  })}
- </>}</Form.List>;
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Button, Form, InputNumber, Select, Space, Spin, Tag, Tooltip, Typography } from 'antd';
+import { DeleteOutlined, EditOutlined } from '../../../components/AppIcons';
+import { normalizeQuantity, compatibleUnitOptions, exceedsAvailable } from '../../../utils/inventoryConversion';
+import { normalizeUnit, quantityLabel, unitLabel } from '../../../utils/inventoryUnits';
+import { calculateRecipeItem } from '../planningRecipe.mjs';
+import { getProductPriceSuggestion } from '../../../services/stockService';
+
+const CURRENCY_OPTS = [{ value: 'USD', label: 'USD' }, { value: 'ARS', label: 'ARS' }];
+
+const SOURCE_LABEL = { batch_cost: 'Costo real', reference: 'Referencia', manual: 'Manual' };
+const STATUS_COLOR = { confirmed: 'green', estimated: 'blue', pending: 'default' };
+const STATUS_LABEL = { confirmed: 'confirmado', estimated: 'estimado', pending: 'pendiente' };
+
+const EMPTY_ENTRY = { product_id: null, ui_dose: null, amount: null, unit: null, unit_price: null, price_currency: 'USD', price_source: null, price_status: 'pending', price_reference_id: null };
+
+function fmtNum(n) {
+  if (n == null) return '';
+  const v = Number(n);
+  return v % 1 === 0 ? v.toLocaleString('es-AR') : v.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function fmtPrice(price, currency) {
+  if (price == null) return null;
+  return `${currency} ${fmtNum(price)}`;
+}
+
+function subtotal(item) {
+  if (item.unit_price == null || item.amount == null) return null;
+  return Number(item.unit_price) * Number(item.amount);
+}
+
+function PriceInfo({ item }) {
+  if (item.unit_price == null) return <Typography.Text type="secondary">sin precio</Typography.Text>;
+  const src = item.price_source;
+  const st = item.price_status;
+  return (
+    <Space size={4} wrap>
+      <span>{fmtPrice(item.unit_price, item.price_currency)} / {unitLabel(item.unit)}</span>
+      {src && <Tag color={STATUS_COLOR[st]}>{SOURCE_LABEL[src] || src} · {STATUS_LABEL[st]}</Tag>}
+    </Space>
+  );
+}
+
+export default function PlanningFormProducts({ form, products, area, completed, performed, canViewPrices = false }) {
+  const [entry, setEntry] = useState(EMPTY_ENTRY);
+  const [editIdx, setEditIdx] = useState(null);
+  const [entryErrors, setEntryErrors] = useState({});
+  const [suggestion, setSuggestion] = useState(null);
+  const [loadingSug, setLoadingSug] = useState(false);
+  const addRef = useRef(null);
+  const removeRef = useRef(null);
+
+  // Items come from Form.List (registered in form for submit/validate)
+  const items = Form.useWatch('products', form) || [];
+
+  // Recalculate committed items when area changes
+  useEffect(() => {
+    const n = Number(area);
+    if (!n) return;
+    const current = form.getFieldValue('products') || [];
+    let changed = false;
+    const updated = current.map(item => {
+      if (item?.ui_dose == null || !item.unit) return item;
+      const p = products.find(pr => (pr.id || pr._id) === item.product_id);
+      if (!p) return item;
+      try {
+        const { amount } = calculateRecipeItem({ dose_amount: item.ui_dose, dose_unit: item.unit, product_unit: p.unit, area_ha: String(area) });
+        if (item.amount !== amount) { changed = true; return { ...item, amount }; }
+      } catch {}
+      return item;
+    });
+    if (changed) form.setFieldValue('products', updated);
+  }, [area, form, products]);
+
+  // Fetch price suggestion when product changes in entry
+  const fetchSuggestion = useCallback(async (productId) => {
+    if (!productId) { setSuggestion(null); return; }
+    setLoadingSug(true);
+    setSuggestion(null);
+    try {
+      const dateRange = form.getFieldValue('date_range');
+      const date = dateRange?.[0]?.format('YYYY-MM-DD') || null;
+      const data = await getProductPriceSuggestion(productId, date);
+      setSuggestion(data);
+      if (data?.unit_price != null) {
+        setEntry(e => ({
+          ...e,
+          unit_price: data.unit_price,
+          price_currency: data.currency || 'USD',
+          price_source: data.source,
+          price_status: data.status || 'estimated',
+          price_reference_id: data.reference_id || null,
+        }));
+      }
+    } catch { /* suggestion is optional */ } finally { setLoadingSug(false); }
+  }, [form]);
+
+  const handleProductChange = (id) => {
+    const p = products.find(pr => (pr.id || pr._id) === id);
+    const unit = normalizeUnit(p?.unit);
+    setEntry(e => ({ ...e, product_id: id, unit, ui_dose: null, amount: null, unit_price: null, price_currency: 'USD', price_source: null, price_status: 'pending', price_reference_id: null }));
+    setEntryErrors(err => ({ ...err, product_id: undefined }));
+    fetchSuggestion(id);
+  };
+
+  const handleDose = (dose) => {
+    setEntry(e => {
+      const p = products.find(pr => (pr.id || pr._id) === e.product_id);
+      if (dose == null || !p || !area) return { ...e, ui_dose: dose };
+      try {
+        const { amount } = calculateRecipeItem({ dose_amount: dose, dose_unit: e.unit || normalizeUnit(p.unit), product_unit: p.unit, area_ha: String(area) });
+        return { ...e, ui_dose: dose, amount };
+      } catch { return { ...e, ui_dose: dose }; }
+    });
+  };
+
+  const handleAmountChange = (v) => {
+    setEntry(e => ({ ...e, amount: v, ui_dose: null }));
+    setEntryErrors(err => ({ ...err, amount: undefined }));
+  };
+
+  const handlePriceChange = (v) => {
+    setEntry(e => ({ ...e, unit_price: v, price_source: v != null ? 'manual' : null, price_status: v != null ? 'estimated' : 'pending', price_reference_id: null }));
+  };
+
+  const handleUnitChange = (v) => {
+    setEntry(e => ({ ...e, unit: v, ui_dose: null }));
+  };
+
+  const validate = () => {
+    const errs = {};
+    if (!entry.product_id) errs.product_id = 'Seleccioná un producto.';
+    if (entry.amount == null || Number(entry.amount) <= 0) errs.amount = 'Ingresá la cantidad.';
+    setEntryErrors(errs);
+    return !Object.keys(errs).length;
+  };
+
+  const handleAdd = () => {
+    if (!validate()) return;
+    const item = {
+      product_id: entry.product_id,
+      amount: entry.amount,
+      unit: entry.unit,
+      ui_dose: entry.ui_dose,
+      unit_price: entry.unit_price ?? null,
+      price_currency: entry.unit_price != null ? entry.price_currency : null,
+      price_source: entry.unit_price != null ? entry.price_source : null,
+      price_status: entry.unit_price != null ? entry.price_status : 'pending',
+      price_reference_id: entry.unit_price != null && entry.price_source === 'reference' ? (entry.price_reference_id ?? null) : null,
+    };
+    if (editIdx !== null) {
+      const updated = [...items];
+      updated[editIdx] = item;
+      form.setFieldValue('products', updated);
+      setEditIdx(null);
+    } else {
+      addRef.current?.(item);
+    }
+    setEntry(EMPTY_ENTRY);
+    setSuggestion(null);
+    setEntryErrors({});
+  };
+
+  const handleEdit = (idx) => {
+    const item = items[idx];
+    setEntry({ ...EMPTY_ENTRY, ...item });
+    setEditIdx(idx);
+    fetchSuggestion(item.product_id);
+  };
+
+  const handleRemove = (idx) => {
+    removeRef.current?.(idx);
+    if (editIdx === idx) {
+      setEditIdx(null);
+      setEntry(EMPTY_ENTRY);
+      setSuggestion(null);
+    } else if (editIdx !== null && idx < editIdx) {
+      setEditIdx(editIdx - 1);
+    }
+  };
+
+  const selectedIds = new Set(items.map((it, i) => i === editIdx ? null : it?.product_id).filter(Boolean));
+  const availableProducts = products.filter(p => !selectedIds.has(p.id || p._id));
+  const entryProduct = products.find(p => (p.id || p._id) === entry.product_id);
+  const entryUnit = entry.unit || normalizeUnit(entryProduct?.unit);
+
+  // Subtotals
+  const knownTotals = items.reduce((acc, it) => {
+    const st = subtotal(it);
+    if (st != null) {
+      const currency = it.price_currency || 'USD';
+      acc[currency] = (acc[currency] || 0) + st;
+    }
+    return acc;
+  }, {});
+  const withoutPrice = items.filter(it => it.unit_price == null).length;
+
+  return (
+    <>
+      {performed && items.length > 0 && (
+        <Alert type="info" style={{ marginBottom: 12 }}
+          message="Los productos se descontarán de partidas existentes y vigentes en la fecha efectiva. El stock se valida al guardar." />
+      )}
+
+      {/* Entry panel */}
+      <div className="planning-product-entry">
+        <div className="planning-product-entry-label">
+          {editIdx !== null ? <><Tag color="blue">Editando</Tag><span>Modificá los campos y hacé clic en Actualizar.</span></> : <span>Agregá un producto</span>}
+        </div>
+        <div className="planning-product-entry-row">
+          <div className="planning-product-entry-field planning-product-entry-product">
+            <label className="planning-product-entry-label-text">Producto</label>
+            <Select
+              showSearch
+              optionFilterProp="label"
+              disabled={completed}
+              value={entry.product_id}
+              onChange={handleProductChange}
+              options={[...availableProducts, ...(editIdx !== null && entryProduct ? [entryProduct] : [])].map(p => ({ value: p.id || p._id, label: p.name }))}
+              placeholder="Seleccioná..."
+              status={entryErrors.product_id ? 'error' : undefined}
+              style={{ width: '100%' }}
+            />
+            {entryErrors.product_id && <div className="planning-product-entry-error">{entryErrors.product_id}</div>}
+          </div>
+          <div className="planning-product-entry-field">
+            <label className="planning-product-entry-label-text">Dosis / ha</label>
+            <InputNumber
+              stringMode
+              decimalSeparator=","
+              min="0"
+              disabled={completed || !entryProduct || !area}
+              value={entry.ui_dose}
+              onChange={handleDose}
+              style={{ width: '100%' }}
+            />
+          </div>
+          <div className="planning-product-entry-field">
+            <label className="planning-product-entry-label-text">{performed ? 'Cantidad utilizada' : 'Cantidad'}</label>
+            <InputNumber
+              stringMode
+              decimalSeparator=","
+              min="0"
+              disabled={completed}
+              value={entry.amount}
+              onChange={handleAmountChange}
+              status={entryErrors.amount ? 'error' : undefined}
+              style={{ width: '100%' }}
+              extra={entryProduct ? `Disponible: ${quantityLabel(entryProduct.available_quantity ?? 0, entryUnit)}` : null}
+            />
+            {entryErrors.amount && <div className="planning-product-entry-error">{entryErrors.amount}</div>}
+          </div>
+          <div className="planning-product-entry-field">
+            <label className="planning-product-entry-label-text">Unidad</label>
+            <Select
+              disabled={completed || !entryProduct}
+              value={entry.unit}
+              options={compatibleUnitOptions(entryUnit)}
+              onChange={handleUnitChange}
+              style={{ width: '100%' }}
+            />
+          </div>
+        </div>
+
+        <div className="planning-product-entry-row planning-product-entry-row-price">
+          {canViewPrices && <>
+          <div className="planning-product-entry-field planning-product-entry-price">
+            <label className="planning-product-entry-label-text">
+              Precio unitario
+              {loadingSug && <Spin size="small" style={{ marginLeft: 6 }} />}
+            </label>
+            <InputNumber
+              stringMode
+              decimalSeparator=","
+              min="0"
+              disabled={completed}
+              value={entry.unit_price}
+              onChange={handlePriceChange}
+              placeholder="Opcional"
+              style={{ width: '100%' }}
+            />
+          </div>
+          <div className="planning-product-entry-field planning-product-entry-currency">
+            <label className="planning-product-entry-label-text">Moneda</label>
+            <Select
+              disabled={completed || entry.unit_price == null}
+              value={entry.price_currency}
+              options={CURRENCY_OPTS}
+              onChange={v => setEntry(e => ({ ...e, price_currency: v }))}
+              style={{ width: '100%' }}
+            />
+          </div>
+          </>}
+          <div className="planning-product-entry-field planning-product-entry-actions">
+            <label className="planning-product-entry-label-text">&nbsp;</label>
+            <Space>
+              <Button
+                type="primary"
+                disabled={completed}
+                onClick={handleAdd}
+              >
+                {editIdx !== null ? 'Actualizar' : 'Agregar'}
+              </Button>
+              {editIdx !== null && (
+                <Button disabled={completed} onClick={() => { setEditIdx(null); setEntry(EMPTY_ENTRY); setSuggestion(null); setEntryErrors({}); }}>
+                  Cancelar
+                </Button>
+              )}
+            </Space>
+          </div>
+        </div>
+
+        {canViewPrices && suggestion?.unit_price != null && (
+          <div className="planning-product-entry-suggestion">
+            <Typography.Text type="secondary">
+              Sugerido: <strong>{fmtPrice(suggestion.unit_price, suggestion.currency)} / {unitLabel(suggestion.unit)}</strong>
+              {' · '}{SOURCE_LABEL[suggestion.source] || suggestion.source}
+              {' · '}{STATUS_LABEL[suggestion.status] || suggestion.status}
+              {suggestion.as_of_date && ` (al ${new Date(suggestion.as_of_date + 'T12:00:00').toLocaleDateString('es-AR')})`}
+            </Typography.Text>
+          </div>
+        )}
+      </div>
+
+      {/* Committed items list — Form.List manages form registration */}
+      <Form.List name="products">
+        {(fields, { add, remove }) => {
+          addRef.current = add;
+          removeRef.current = remove;
+          return fields.length > 0 ? (
+            <div className="planning-product-items">
+              <div className={`planning-product-items-head${canViewPrices ? '' : ' no-prices'}`} aria-hidden="true">
+                <span>Producto</span><span>Cantidad</span>
+                {canViewPrices && <><span>Precio</span><span>Subtotal</span></>}
+                <span></span>
+              </div>
+              {fields.map(({ key, name }) => {
+                const item = items[name] || {};
+                const p = products.find(pr => (pr.id || pr._id) === item.product_id);
+                const st = subtotal(item);
+                const isEditing = editIdx === name;
+                return (
+                  <div key={key} className={`planning-product-item-row${isEditing ? ' planning-product-item-editing' : ''}${canViewPrices ? '' : ' no-prices'}`}>
+                    <div className="planning-product-item-name">
+                      <strong>{p?.name || item.product_id?.slice(0, 8)}</strong>
+                    </div>
+                    <div className="planning-product-item-qty">
+                      {quantityLabel(item.amount, item.unit)}
+                    </div>
+                    {canViewPrices && <>
+                    <div className="planning-product-item-price">
+                      <PriceInfo item={item} />
+                    </div>
+                    <div className="planning-product-item-subtotal">
+                      {st != null
+                        ? <Typography.Text>{fmtPrice(st, item.price_currency)}</Typography.Text>
+                        : <Typography.Text type="secondary">—</Typography.Text>}
+                    </div>
+                    </>}
+                    <div className="planning-product-item-actions">
+                      <Tooltip title={isEditing ? 'En edición' : 'Editar'} trigger={['hover', 'focus']}>
+                        <Button type="text" size="small" aria-label="Editar" icon={<EditOutlined />}
+                          disabled={completed || isEditing} onClick={() => handleEdit(name)} />
+                      </Tooltip>
+                      <Tooltip title="Eliminar" trigger={['hover', 'focus']}>
+                        <Button danger type="text" size="small" aria-label="Eliminar" icon={<DeleteOutlined />}
+                          disabled={completed} onClick={() => handleRemove(name)} />
+                      </Tooltip>
+                    </div>
+                  </div>
+                );
+              })}
+              {/* Subtotal footer */}
+              {canViewPrices && Object.keys(knownTotals).length > 0 && (
+                <div className="planning-product-subtotal">
+                  {Object.entries(knownTotals).map(([currency, total]) => (
+                    <span key={currency}>Total estimado: <strong>{currency} {fmtNum(total)}</strong></span>
+                  ))}
+                  {withoutPrice > 0 && (
+                    <Typography.Text type="secondary"> · {withoutPrice} producto{withoutPrice > 1 ? 's' : ''} sin precio</Typography.Text>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : null;
+        }}
+      </Form.List>
+    </>
+  );
 }

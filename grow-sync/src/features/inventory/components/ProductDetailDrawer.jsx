@@ -1,5 +1,6 @@
 import {unitLabel} from '../../../utils/inventoryUnits';
 import BatchValuation from './BatchValuation';
+import ProductPriceReferences from './ProductPriceReferences';
 import React, { useEffect, useState } from 'react';
 import { Alert, Button, Card, Collapse, Descriptions, Drawer, Empty, Space, Spin, Tabs, Tag, Typography } from 'antd';
 import { getStockBatches, getStockMovements } from '../../../services/stockService';
@@ -79,6 +80,8 @@ export default function ProductDetailDrawer({ product, enabled, canEdit, mobile,
       ...['batches', 'movements'].map(tab => ({ key: tab, label: tab === 'batches' ? 'Partidas' : 'Movimientos', children: enabled
         ? <History key={`${product.id}:${tab}:${revision}`} product={product} tab={tab} mobile={mobile} canEdit={canEdit} />
         : <Empty description="El historial detallado de ingresos estará disponible al actualizar el inventario." /> })),
+      { key: 'prices', label: 'Precios', children:
+        <ProductPriceReferences productId={product.id} productUnit={product.unit} canEdit={canEdit} /> },
     ]} />
   </Drawer>;
 }
