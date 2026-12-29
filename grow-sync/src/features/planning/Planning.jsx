@@ -138,6 +138,7 @@ import {
   economicReadPermissions,
   executionEconomicPayload,
 } from "./planningEconomics.mjs";
+import { pickPrice } from "./planningProductPrice.mjs";
 import {
   canExecutePlanning,
   completionEndpoint,
@@ -1187,6 +1188,7 @@ const Planning = () => {
           product_id: p.product_id,
           amount: p.amount,
           unit: normalizeUnit(p.unit),
+          ...pickPrice(p),
         })) : [],
         status: row.status || "planificado",
         register_completed: false,
@@ -1294,7 +1296,7 @@ const Planning = () => {
       }
 
       if (!effectiveRecipeId && !isEditingCompleted && values.products && values.products.length > 0) {
-        payload.products = values.products.map(p => planningProductPayload(p,getCatalogProductById(p.product_id) || {unit:p.unit}));
+        payload.products = values.products.map(p => ({ ...planningProductPayload(p,getCatalogProductById(p.product_id) || {unit:p.unit}), ...pickPrice(p) }));
       }
 
       if (shouldRegisterCompleted) {

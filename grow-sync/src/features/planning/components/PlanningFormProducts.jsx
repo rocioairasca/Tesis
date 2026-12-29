@@ -5,6 +5,7 @@ import { normalizeQuantity, compatibleUnitOptions, exceedsAvailable } from '../.
 import { normalizeUnit, quantityLabel, unitLabel } from '../../../utils/inventoryUnits';
 import { calculateRecipeItem } from '../planningRecipe.mjs';
 import { getProductPriceSuggestion } from '../../../services/stockService';
+import { applySuggestion, buildItem, editPrice, entryFromItem, isSuggestionCurrent } from '../planningProductPrice.mjs';
 
 const CURRENCY_OPTS = [{ value: 'USD', label: 'USD' }, { value: 'ARS', label: 'ARS' }];
 
@@ -50,6 +51,14 @@ export default function PlanningFormProducts({ form, products, area, completed, 
   const [loadingSug, setLoadingSug] = useState(false);
   const addRef = useRef(null);
   const removeRef = useRef(null);
+  // Control de sugerencias: id de la última solicitud, ediciones de precio y producto actual.
+  const sugReq = useRef(0);
+  const priceSeq = useRef(0);
+  const priceTouched = useRef(false);
+  const entryProductRef = useRef(null);
+  entryProductRef.current = entry.product_id;
+  const dateRange = Form.useWatch('date_range', form);
+  const dateKey = dateRange?.[0]?.format?.('YYYY-MM-DD') || null;
 
   // Items come from Form.List (registered in form for submit/validate)
   const items = Form.useWatch('products', form) || [];
@@ -73,35 +82,68 @@ export default function PlanningFormProducts({ form, products, area, completed, 
     if (changed) form.setFieldValue('products', updated);
   }, [area, form, products]);
 
-  // Fetch price suggestion when product changes in entry
+  const currentDate = useCallback(() => form.getFieldValue('date_range')?.[0]?.format?.('YYYY-MM-DD') || null, [form]);
+
+  // Invalida cualquier sugerencia en vuelo: su respuesta tardía se ignora.
+  const invalidateSuggestion = useCallback(() => {
+    sugReq.current += 1;
+    setLoadingSug(false);
+  }, []);
+
+  // Trae la sugerencia SOLO para mostrarla. Nunca modifica el precio de la entrada:
+  // aplicarla requiere la acción explícita "Usar sugerido".
   const fetchSuggestion = useCallback(async (productId) => {
-    if (!productId) { setSuggestion(null); return; }
-    setLoadingSug(true);
+    const id = ++sugReq.current;
     setSuggestion(null);
+    if (!productId) { setLoadingSug(false); return; }
+    const request = { id, productId, date: currentDate(), priceSeq: priceSeq.current };
+    setLoadingSug(true);
     try {
-      const dateRange = form.getFieldValue('date_range');
-      const date = dateRange?.[0]?.format('YYYY-MM-DD') || null;
-      const data = await getProductPriceSuggestion(productId, date);
+      const data = await getProductPriceSuggestion(productId, request.date);
+      const current = {
+        id: sugReq.current,
+        productId: entryProductRef.current,
+        date: currentDate(),
+        priceEdited: priceSeq.current !== request.priceSeq,
+      };
+      if (!isSuggestionCurrent(request, current)) return;
       setSuggestion(data);
-      if (data?.unit_price != null) {
-        setEntry(e => ({
-          ...e,
-          unit_price: data.unit_price,
-          price_currency: data.currency || 'USD',
-          price_source: data.source,
-          price_status: data.status || 'estimated',
-          price_reference_id: data.reference_id || null,
-        }));
-      }
-    } catch { /* suggestion is optional */ } finally { setLoadingSug(false); }
-  }, [form]);
+    } catch { /* suggestion is optional */ } finally {
+      if (id === sugReq.current) setLoadingSug(false);
+    }
+  }, [currentDate]);
+
+  // Si cambia la fecha, la sugerencia mostrada y las respuestas en vuelo dejan de valer.
+  const lastDate = useRef(dateKey);
+  useEffect(() => {
+    if (lastDate.current === dateKey) return;
+    lastDate.current = dateKey;
+    fetchSuggestion(entryProductRef.current);
+  }, [dateKey, fetchSuggestion]);
+
+  const resetEntry = () => {
+    invalidateSuggestion();
+    priceTouched.current = false;
+    setEditIdx(null);
+    setEntry(EMPTY_ENTRY);
+    setSuggestion(null);
+    setEntryErrors({});
+  };
 
   const handleProductChange = (id) => {
     const p = products.find(pr => (pr.id || pr._id) === id);
     const unit = normalizeUnit(p?.unit);
+    priceTouched.current = true;
+    priceSeq.current += 1;
     setEntry(e => ({ ...e, product_id: id, unit, ui_dose: null, amount: null, unit_price: null, price_currency: 'USD', price_source: null, price_status: 'pending', price_reference_id: null }));
     setEntryErrors(err => ({ ...err, product_id: undefined }));
     fetchSuggestion(id);
+  };
+
+  const handleApplySuggestion = () => {
+    priceTouched.current = true;
+    priceSeq.current += 1;
+    setEntry(e => applySuggestion(e, suggestion));
   };
 
   const handleDose = (dose) => {
@@ -121,7 +163,17 @@ export default function PlanningFormProducts({ form, products, area, completed, 
   };
 
   const handlePriceChange = (v) => {
-    setEntry(e => ({ ...e, unit_price: v, price_source: v != null ? 'manual' : null, price_status: v != null ? 'estimated' : 'pending', price_reference_id: null }));
+    priceTouched.current = true;
+    priceSeq.current += 1;
+    invalidateSuggestion();
+    setEntry(e => editPrice(e, v));
+  };
+
+  const handleCurrencyChange = (v) => {
+    priceTouched.current = true;
+    priceSeq.current += 1;
+    invalidateSuggestion();
+    setEntry(e => ({ ...e, price_currency: v }));
   };
 
   const handleUnitChange = (v) => {
@@ -138,43 +190,35 @@ export default function PlanningFormProducts({ form, products, area, completed, 
 
   const handleAdd = () => {
     if (!validate()) return;
-    const item = {
-      product_id: entry.product_id,
-      amount: entry.amount,
-      unit: entry.unit,
-      ui_dose: entry.ui_dose,
-      unit_price: entry.unit_price ?? null,
-      price_currency: entry.unit_price != null ? entry.price_currency : null,
-      price_source: entry.unit_price != null ? entry.price_source : null,
-      price_status: entry.unit_price != null ? entry.price_status : 'pending',
-      price_reference_id: entry.unit_price != null && entry.price_source === 'reference' ? (entry.price_reference_id ?? null) : null,
-    };
+    // Al editar un producto existente sin tocar su precio se conservan todos sus campos de precio.
+    const item = buildItem(entry, {
+      original: editIdx !== null ? items[editIdx] : null,
+      priceTouched: priceTouched.current,
+    });
     if (editIdx !== null) {
       const updated = [...items];
       updated[editIdx] = item;
       form.setFieldValue('products', updated);
-      setEditIdx(null);
     } else {
       addRef.current?.(item);
     }
-    setEntry(EMPTY_ENTRY);
-    setSuggestion(null);
-    setEntryErrors({});
+    resetEntry();
   };
 
   const handleEdit = (idx) => {
     const item = items[idx];
-    setEntry({ ...EMPTY_ENTRY, ...item });
+    invalidateSuggestion();
+    priceTouched.current = false;
+    setEntry(entryFromItem(EMPTY_ENTRY, item));
     setEditIdx(idx);
+    // La sugerencia se consulta solo para mostrarla; no cambia el precio del producto.
     fetchSuggestion(item.product_id);
   };
 
   const handleRemove = (idx) => {
     removeRef.current?.(idx);
     if (editIdx === idx) {
-      setEditIdx(null);
-      setEntry(EMPTY_ENTRY);
-      setSuggestion(null);
+      resetEntry();
     } else if (editIdx !== null && idx < editIdx) {
       setEditIdx(editIdx - 1);
     }
@@ -287,7 +331,7 @@ export default function PlanningFormProducts({ form, products, area, completed, 
               disabled={completed || entry.unit_price == null}
               value={entry.price_currency}
               options={CURRENCY_OPTS}
-              onChange={v => setEntry(e => ({ ...e, price_currency: v }))}
+              onChange={handleCurrencyChange}
               style={{ width: '100%' }}
             />
           </div>
@@ -303,7 +347,7 @@ export default function PlanningFormProducts({ form, products, area, completed, 
                 {editIdx !== null ? 'Actualizar' : 'Agregar'}
               </Button>
               {editIdx !== null && (
-                <Button disabled={completed} onClick={() => { setEditIdx(null); setEntry(EMPTY_ENTRY); setSuggestion(null); setEntryErrors({}); }}>
+                <Button disabled={completed} onClick={resetEntry}>
                   Cancelar
                 </Button>
               )}
@@ -319,6 +363,7 @@ export default function PlanningFormProducts({ form, products, area, completed, 
               {' · '}{STATUS_LABEL[suggestion.status] || suggestion.status}
               {suggestion.as_of_date && ` (al ${new Date(suggestion.as_of_date + 'T12:00:00').toLocaleDateString('es-AR')})`}
             </Typography.Text>
+            <Button type="link" size="small" disabled={completed} onClick={handleApplySuggestion}>Usar sugerido</Button>
           </div>
         )}
       </div>
