@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PRICE_FIELDS, pickPrice, displayNumeric, entryFromItem, editPrice, applySuggestion,
-  buildItem, isSuggestionCurrent,
+  buildItem, isSuggestionCurrent, formProductFromRow, withPrice,
 } from '../src/features/planning/planningProductPrice.mjs';
 
 const EMPTY_ENTRY = {
@@ -17,9 +17,9 @@ const apiRow = (over = {}) => ({
   ...over,
 });
 // Mapeo de Planning.jsx al abrir la planificación.
-const toFormItem = (p) => ({ planning_product_id: p.id, product_id: p.product_id, amount: p.amount, unit: p.unit, ...pickPrice(p) });
+const toFormItem = (p) => formProductFromRow(p, p.unit);
 // Lo que Planning.jsx envía al guardar (planningProductPayload + pickPrice).
-const toPayload = (p) => ({ product_id: p.product_id, amount: String(p.amount), unit: p.unit, ...pickPrice(p) });
+const toPayload = (p) => withPrice({ product_id: p.product_id, amount: String(p.amount), unit: p.unit }, p);
 // Backend simulado: persiste lo recibido y lo devuelve como la API (numeric => string con 6 decimales).
 const persist = (payload) => ({
   id: 'pp1', ...payload,

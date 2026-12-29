@@ -138,7 +138,7 @@ import {
   economicReadPermissions,
   executionEconomicPayload,
 } from "./planningEconomics.mjs";
-import { pickPrice } from "./planningProductPrice.mjs";
+import { formProductFromRow, withPrice } from "./planningProductPrice.mjs";
 import {
   canExecutePlanning,
   completionEndpoint,
@@ -1182,14 +1182,7 @@ const Planning = () => {
         lot_selection_keys: (row.lots || [])
           .map(planningLotToSelectionKey)
           .filter(Boolean),
-        products: Array.isArray(row.products) ? row.products.map(p => ({
-          planning_product_id: p.planning_product_id || p.id,
-          actual_amount: p.actual_amount,
-          product_id: p.product_id,
-          amount: p.amount,
-          unit: normalizeUnit(p.unit),
-          ...pickPrice(p),
-        })) : [],
+        products: Array.isArray(row.products) ? row.products.map(p => formProductFromRow(p, normalizeUnit(p.unit))) : [],
         status: row.status || "planificado",
         register_completed: false,
         effective_date: row.effective_date ? parseCalendarDate(row.effective_date) : undefined,
@@ -1296,7 +1289,7 @@ const Planning = () => {
       }
 
       if (!effectiveRecipeId && !isEditingCompleted && values.products && values.products.length > 0) {
-        payload.products = values.products.map(p => ({ ...planningProductPayload(p,getCatalogProductById(p.product_id) || {unit:p.unit}), ...pickPrice(p) }));
+        payload.products = values.products.map(p => withPrice(planningProductPayload(p,getCatalogProductById(p.product_id) || {unit:p.unit}), p));
       }
 
       if (shouldRegisterCompleted) {

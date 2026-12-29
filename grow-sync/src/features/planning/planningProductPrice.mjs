@@ -89,3 +89,17 @@ export function isSuggestionCurrent(request, current) {
     && request.date === current.date
     && !current.priceEdited;
 }
+
+// Producto del formulario a partir de una fila de la API (al abrir una planificación).
+// Los campos de precio se copian literales: lo vacío sigue vacío y lo ausente no se inventa.
+export const formProductFromRow = (p, unit) => ({
+  planning_product_id: p.planning_product_id || p.id,
+  actual_amount: p.actual_amount,
+  product_id: p.product_id,
+  amount: p.amount,
+  unit,
+  ...pickPrice(p),
+});
+
+// Agrega al producto del payload de guardado los campos de precio del producto del formulario.
+export const withPrice = (payloadProduct, formProduct) => ({ ...payloadProduct, ...pickPrice(formProduct) });

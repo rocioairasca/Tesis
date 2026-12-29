@@ -95,7 +95,7 @@ export default function PlanningFormProducts({ form, products, area, completed, 
   const fetchSuggestion = useCallback(async (productId) => {
     const id = ++sugReq.current;
     setSuggestion(null);
-    if (!productId) { setLoadingSug(false); return; }
+    if (!productId || !canViewPrices) { setLoadingSug(false); return; }
     const request = { id, productId, date: currentDate(), priceSeq: priceSeq.current };
     setLoadingSug(true);
     try {
@@ -111,7 +111,7 @@ export default function PlanningFormProducts({ form, products, area, completed, 
     } catch { /* suggestion is optional */ } finally {
       if (id === sugReq.current) setLoadingSug(false);
     }
-  }, [currentDate]);
+  }, [currentDate, canViewPrices]);
 
   // Si cambia la fecha, la sugerencia mostrada y las respuestas en vuelo dejan de valer.
   const lastDate = useRef(dateKey);
