@@ -153,6 +153,12 @@ const hasEconomicAccess = (user) =>
 const stripPriceFields = (products) =>
   (products || []).map(({ unit_price, price_currency, price_source, price_status, price_reference_id, ...rest }) => rest);
 
+// Único control de visibilidad de precios para list, getOne y listDisabled.
+const applyPriceVisibility = (rows, user) => {
+  if (hasEconomicAccess(user)) return;
+  rows.forEach(r => { r.products = stripPriceFields(r.products); });
+};
+
 // Normaliza los campos económicos de un producto. Nunca confía en el estado enviado por el
 // cliente: precio manual => 'estimated'; batch_cost => 'confirmed' (la DB exige evidencia real);
 // una referencia solo queda 'confirmed' si la DB valida que es invoice/contract.
@@ -170,6 +176,45 @@ const normalizePriceFields = (p, canWrite) => {
     return [price, p.price_currency, 'reference', p.price_status === 'confirmed' ? 'confirmed' : 'estimated', p.price_reference_id];
   }
   throw priceInvalid('El origen del precio es inválido.');
+};
+
+// ---- Precios en PATCH ------------------------------------------------------------------------
+// PATCH reescribe planning_products (DELETE + INSERT), así que los cinco campos de precio de cada
+// producto conservado se leen ANTES y se reinsertan. La asociación es SOLO por product_id (la
+// clave natural de la fila); nunca por posición en el arreglo.
+
+const PENDING_PRICE = () => [null, null, null, 'pending', null];
+const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+
+const loadExistingPrices = async (client, planningId, companyId) => {
+  const { rows } = await client.query(
+    `SELECT pp.product_id, pp.unit_price, pp.price_currency, pp.price_source, pp.price_status, pp.price_reference_id
+       FROM planning_products pp
+       JOIN planning pl ON pl.id = pp.planning_id AND pl.company_id = $2
+      WHERE pp.planning_id = $1
+      FOR UPDATE OF pp`,
+    [planningId, companyId]
+  );
+  const byProduct = new Map();
+  for (const row of rows) {
+    // Dos filas del mismo producto harían ambigua la asociación: se falla cerrado, sin adivinar.
+    if (byProduct.has(row.product_id)) {
+      throw Object.assign(new Error('La planificación tiene un producto duplicado y no se puede actualizar con seguridad.'), { status: 409 });
+    }
+    byProduct.set(row.product_id, [row.unit_price, row.price_currency, row.price_source, row.price_status, row.price_reference_id]);
+  }
+  return byProduct;
+};
+
+// Decide los cinco campos de precio de un producto del PATCH:
+//  - sin acceso económico: se conservan los existentes; producto nuevo => pendiente. Lo que el
+//    cliente envíe sobre precios se ignora por completo (no se inyecta nada);
+//  - con acceso y SIN `unit_price` en el cuerpo: se conservan los existentes;
+//  - con acceso y `unit_price: null` explícito: se borra el precio (queda pendiente);
+//  - con acceso y `unit_price` informado: se normaliza como en el alta.
+const resolvePatchPrice = (p, existingTuple, canWrite) => {
+  if (!canWrite || !hasOwn(p, 'unit_price')) return existingTuple ? [...existingTuple] : PENDING_PRICE();
+  return normalizePriceFields(p, true);
 };
 
 const PLANNING_STATUS_TRANSITIONS = {
@@ -463,8 +508,7 @@ exports.list = async (req, res, next) => {
     const { rows } = await pool.query(dataSql, p);
     await decoratePlanningProducts(rows, company_id);
 
-    const canSeePrices = hasEconomicAccess(req.user);
-    if (!canSeePrices) rows.forEach(r => { r.products = stripPriceFields(r.products); });
+    applyPriceVisibility(rows, req.user);
 
     return res.json({
       data: rows,
@@ -514,7 +558,7 @@ exports.getOne = async (req, res, next) => {
              ), '[]') AS lots,
              (${plannedAreaSql}) AS planned_area_ha,
              COALESCE((
-               SELECT json_agg(json_build_object('id', pp.id, 'planning_product_id', pp.id, 'actual_amount', pc.actual_amount, 'usage_id', pc.usage_id, 'product_id', pr.id, 'name', pr.name, 'amount', CASE WHEN to_jsonb(pp)->>'dose_amount' IS NOT NULL THEN to_jsonb(pp.amount::text) ELSE to_jsonb(pp.amount) END, 'unit', pp.unit, 'dose_amount', to_jsonb(pp)->>'dose_amount', 'dose_unit', to_jsonb(pp)->>'dose_unit'))
+               SELECT json_agg(json_build_object('id', pp.id, 'planning_product_id', pp.id, 'actual_amount', pc.actual_amount, 'usage_id', pc.usage_id, 'product_id', pr.id, 'name', pr.name, 'amount', CASE WHEN to_jsonb(pp)->>'dose_amount' IS NOT NULL THEN to_jsonb(pp.amount::text) ELSE to_jsonb(pp.amount) END, 'unit', pp.unit, 'dose_amount', to_jsonb(pp)->>'dose_amount', 'dose_unit', to_jsonb(pp)->>'dose_unit', 'unit_price', pp.unit_price, 'price_currency', pp.price_currency, 'price_source', pp.price_source, 'price_status', pp.price_status, 'price_reference_id', pp.price_reference_id))
                FROM planning_products pp
                JOIN products pr ON pr.id = pp.product_id AND pr.company_id = b.company_id
                LEFT JOIN planning_product_completions pc ON pc.planning_product_id = pp.id AND pc.planning_id = pp.planning_id
@@ -535,7 +579,7 @@ exports.getOne = async (req, res, next) => {
       if (!allowed) return;
     }
     await decoratePlanningProducts(rows, company_id);
-    if (!hasEconomicAccess(req.user)) rows.forEach(r => { r.products = stripPriceFields(r.products); });
+    applyPriceVisibility(rows, req.user);
     return res.json(rows[0]);
   } catch (e) {
     next(e);
@@ -1277,18 +1321,22 @@ exports.update = async (req, res, next) => {
     // Productos
     if (Array.isArray(products) && !recipeManaged) {
       await assertProductTenancy(client, products, company_id);
+      if (new Set(products.map(p => p.product_id)).size !== products.length) {
+        throw Object.assign(new Error('Hay productos repetidos en la planificación.'), { status: 422 });
+      }
+      // Todo dentro de la misma transacción: los precios se leen y bloquean antes del DELETE, y
+      // cualquier error posterior (incluida la validación de precios) revierte todo con ROLLBACK.
+      const existingPrices = await loadExistingPrices(client, id, company_id);
+      const canWritePrices = hasEconomicAccess(req.user);
+      const priceTuples = products.map(p => resolvePatchPrice(p, existingPrices.get(p.product_id), canWritePrices));
       await client.query('DELETE FROM planning_products WHERE planning_id = $1', [id]);
       if (products.length) {
-        const canWritePrices = hasEconomicAccess(req.user);
         const tuples = products
           .map((_, i) => `($1, $${i * 8 + 2}, $${i * 8 + 3}, $${i * 8 + 4}, $${i * 8 + 5}, $${i * 8 + 6}, $${i * 8 + 7}, $${i * 8 + 8}, $${i * 8 + 9})`)
           .join(',');
         const params = [id];
-        products.forEach(p => {
-          params.push(
-            p.product_id, p.amount ?? null, p.unit ?? null,
-            ...normalizePriceFields(p, canWritePrices)
-          );
+        products.forEach((p, i) => {
+          params.push(p.product_id, p.amount ?? null, p.unit ?? null, ...priceTuples[i]);
         });
         await client.query(
           `INSERT INTO planning_products(planning_id, product_id, amount, unit,
@@ -1521,7 +1569,7 @@ exports.listDisabled = async (req, res, next) => {
     const { rows } = await pool.query(dataSql, p);
     await decoratePlanningProducts(rows, company_id);
 
-    if (!hasEconomicAccess(req.user)) rows.forEach(r => { r.products = stripPriceFields(r.products); });
+    applyPriceVisibility(rows, req.user);
 
     return res.json({
       data: rows,
